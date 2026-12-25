@@ -107,7 +107,7 @@ async def sign_out(db: Db, token: str) -> None:
 
 
 async def me(db: Db, who: Caller) -> dict:
-    """{kind: person|key, name, is_admin, project_id, role, can_create_projects, models: [name], runs_off: str|None}"""
+    """{user_id: str|None, name, is_admin, project_id, role, can_create_projects, models: [name], runs_off: str|None}"""
     raise NotImplementedError
 
 
