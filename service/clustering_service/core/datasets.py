@@ -90,7 +90,7 @@ def _too_many() -> str:
     return f"A dataset can have {MAX_TEXTS:,} texts at most."
 
 
-async def _insert(db: asyncpg.Connection, project_id: UUID, dataset_id: UUID, rows: list[Row]) -> int:
+async def insert_items(db: asyncpg.Connection, project_id: UUID, dataset_id: UUID, rows: list[Row]) -> int:
     """Add the texts in their order, and count them. An id that is there already is left out."""
     done = await db.execute(
         "INSERT INTO items (project_id, dataset_id, external_id, text, metadata)"
@@ -125,7 +125,7 @@ async def create_dataset(
         dataset_id = await conn.fetchval(
             "INSERT INTO datasets (project_id, name) VALUES ($1, $2) RETURNING id", project_id, name
         )
-        added = await _insert(conn, project_id, dataset_id, texts)
+        added = await insert_items(conn, project_id, dataset_id, texts)
         await add_event(conn, who, project_id, "dataset_added", dataset_id=str(dataset_id), name=name, texts=added)
     return await get_dataset(db, who, dataset_id) | {"skipped": len(rows) - added}
 
@@ -203,7 +203,7 @@ async def add_texts(db: Db, who: Caller, dataset_id: UUID, texts: list[dict]) ->
         # The lock keeps two calls from passing the limit together.
         if await conn.fetchval("SELECT 1 FROM datasets WHERE id = $1 FOR NO KEY UPDATE", dataset_id) is None:
             raise not_found()
-        added = await _insert(conn, project_id, dataset_id, rows)
+        added = await insert_items(conn, project_id, dataset_id, rows)
         if await conn.fetchval("SELECT count(*) FROM items WHERE dataset_id = $1", dataset_id) > MAX_TEXTS:
             raise Refused("invalid", _too_many())
         await add_event(conn, who, project_id, "texts_added", dataset_id=str(dataset_id), texts=added)
