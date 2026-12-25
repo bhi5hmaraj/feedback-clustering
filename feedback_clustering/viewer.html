@@ -182,6 +182,7 @@ const NOTED = Symbol('noted');  // the view of the raw texts that have a note
 let runs = [], runId, run, theme, items, originals, found = [], drawn = 0, panel = null, timer, filters = {};
 
 const noun = (r = run) => r.split || r.originals || r.steps.some(s => s.stage === 'enriching') ? 'points' : 'texts';
+const size = () => run.items.length || run.texts || 0;  // a service gives the texts of a run only at its end
 const themes = () => run.results ? run.results.themes : [];
 const nice = key => key.replaceAll('_', ' ');
 const color = label => { const i = themes().findIndex(t => t.label === label); return i < 0 || label === 'OTHER' ? 'var(--soft)' : COLORS[i % COLORS.length]; };
@@ -217,7 +218,7 @@ function showStatus() {
   $('status').className = run.status === 'failed' ? 'error' : 'soft';
   $('status').textContent = run.status === 'done' ? '' : run.status === 'queued' ? 'This run waits for its turn.' : run.status === 'cancelled' ? 'This run was cancelled.' : run.status === 'failed' ? `This run failed. ${run.error}`
     : silent ? 'This run has been silent for more than 5 minutes. It probably stopped.'
-    : `Working: ${last ? nice(last.stage) : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} of ${run.items.length} ${noun()}` : ''}`;
+    : `Working: ${last ? nice(last.stage) : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} ${run.split ? '' : `of ${size()} `}${noun()}` : ''}`;
 }
 
 // What the theme, the filters and the search let through. An original matches when it, or one of its points, matches.
@@ -321,7 +322,7 @@ const table = pairs => el('dl', {}, ...pairs.filter(([, v]) => v !== '' && v != 
 function runBody() {
   const c = run.config, works = ['queued', 'running'].includes(run.status);
   return [el('p', { className: 'main', textContent: run.name }), el('h3', { textContent: 'Properties' }),
-    table([['Status', run.status], ['Original texts', run.originals && String(run.originals.length)], [noun() === 'points' ? 'Points' : 'Texts', String(run.items.length)], ['Themes', run.summary && String(run.summary.n_themes)],
+    table([['Status', run.status], ['Original texts', run.originals && String(run.originals.length)], [noun() === 'points' && run.items.length ? 'Points' : 'Texts', String(size())], ['Themes', run.summary && String(run.summary.n_themes)],
       ['Method', c.strategy === 'kmeans_name' ? 'Clio (k-means, then names)' : 'ClusterFusion (themes, then labels)'], ['Model', c.model], ['Cost', run.cost_usd == null ? '' : `$${run.cost_usd.toFixed(2)}`], ['Started', new Date(run.started).toLocaleString()]]),
     ...(saved || !run.edit ? [] : [el('p', { style: 'margin-top:16px' }, works
       ? button('Cancel this run', () => edit(async () => { await change('POST', `runs/${run.id}/cancel`); return 'Cancelled.'; }))
