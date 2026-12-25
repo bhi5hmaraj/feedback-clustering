@@ -131,7 +131,8 @@ def sample_exemplars(embeddings: np.ndarray, n: int, *, seed: int = 0) -> list[i
         return list(range(total))
 
     arr = np.asarray(embeddings, dtype=np.float64)
-    centroids, labels = kmeans2(arr, n, minit="++", seed=seed)
+    # The better start costs total * n * n: minutes for a large corpus, and for a sample a random start is good enough.
+    centroids, labels = kmeans2(arr, n, minit="++" if total <= 2000 else "points", seed=seed)
     picks: set[int] = set()
     for c in range(len(centroids)):
         members = np.where(labels == c)[0]

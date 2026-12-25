@@ -1,7 +1,8 @@
 import asyncio
 import json
 
-from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem, inputs_hash, run_clustering
+from feedback_clustering.cluster_core import Assignment, Theme
+from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem, inputs_hash, run_clustering, shape_result
 
 
 def test_inputs_hash_is_order_independent_and_input_sensitive():
@@ -75,3 +76,12 @@ def test_run_clustering_reuses_cache_on_hash_hit():
 def test_the_strategy_and_the_seed_count_in_the_hash():
     hashes = {inputs_hash(ClusterConfig(**c), [1]) for c in ({}, {"seed": 1}, {"strategy": "kmeans_name"})}
     assert len(hashes) == 3
+
+
+def test_a_label_that_comes_twice_is_one_theme():
+    themes = [Theme("Export", "first"), Theme("Export", "second"), Theme("OTHER", "no")]
+    items = [ClusterItem(1, "a"), ClusterItem(2, "b")]
+    given = [Assignment("Export", {}, 1.0), Assignment("OTHER", {}, 1.0)]
+    result = shape_result(ClusterConfig(), "h", items, themes, given)
+    assert [(t["label"], t["description"], t["count"]) for t in result.themes] == [("OTHER", "", 1), ("Export", "first", 1)]
+    assert result.summary == {"n_items": 2, "n_themes": 1}
