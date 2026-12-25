@@ -70,3 +70,8 @@ def test_run_clustering_reuses_cache_on_hash_hit():
     result = asyncio.run(run_clustering(ClusterConfig(), fetch=fetch, embed=embed, llm=llm, cache_lookup=cache_lookup))
     assert result is cached  # returned the cached result
     assert calls["llm"] == 0  # never touched the LLM
+
+
+def test_the_strategy_and_the_seed_count_in_the_hash():
+    hashes = {inputs_hash(ClusterConfig(**c), [1]) for c in ({}, {"seed": 1}, {"strategy": "kmeans_name"})}
+    assert len(hashes) == 3

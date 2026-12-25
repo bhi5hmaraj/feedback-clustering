@@ -8,7 +8,7 @@ import pytest
 from feedback_clustering import __main__ as cli
 from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem, ClusterResult, run_clustering
 from feedback_clustering.server import make_server, page
-from feedback_clustering.store import RunStore
+from feedback_clustering.store import RunStore, record_run
 
 TEXTS = ["add pdf export", "</script><script>alert(1)</script>", "export to csv"]
 
@@ -153,3 +153,32 @@ def test_the_command_line_makes_one_run_or_one_for_each_kind(tmp_path, monkeypat
     heads = RunStore(tmp_path / "runs").runs()
     assert {h["status"] for h in heads} == {"done"}
     assert sorted(h["name"] for h in heads) == (names or ["a.csv · complaint", "a.csv · praise", "a.csv · request"])
+
+
+async def test_record_run_writes_the_same_steps_to_any_place():
+    seen = []
+
+    async def write(record):
+        seen.append((record["status"], len(record["steps"])))
+        last.update(record)
+
+    last = {}
+    result = await record_run(ClusterConfig(k=1), fetch=fetch, embed=embed, llm=llm, write=write, name="Demo")
+    assert seen == [("running", 1), ("running", 2), ("running", 3), ("running", 4), ("done", 4)]
+    assert (last["name"], last["results"]) == ("Demo", result.to_results())
+
+
+async def test_record_run_stops_when_a_write_fails():
+    calls = []
+
+    async def write(record):
+        if record["steps"][-1]["stage"] == "inducing":
+            raise RuntimeError("the lease is gone")
+
+    async def counting_llm(prompt, schema=None):
+        calls.append(prompt)
+        return await llm(prompt, schema)
+
+    with pytest.raises(RuntimeError, match="the lease is gone"):
+        await record_run(ClusterConfig(k=1), fetch=fetch, embed=embed, llm=counting_llm, write=write)
+    assert calls == []

@@ -88,7 +88,8 @@ CacheLookupFn = Callable[[str], Awaitable["ClusterResult | None"]]  # (inputs_ha
 
 
 def inputs_hash(config: ClusterConfig, item_ids: list[int], enrich_key: str = "") -> str:
-    """Fingerprint a run's output determinants: model, k, steer, domain, the corpus, and the enricher if any.
+    """Fingerprint a run's output determinants: model, strategy, k, seed, steer, domain, the corpus, and the enricher
+    if any. The key of a `PointSplitter` holds the kinds of points that it keeps.
 
     limit/source/filters only decide *which* ids come back, and the ids are hashed
     directly — so two queries that select the same corpus dedup correctly.
@@ -96,7 +97,9 @@ def inputs_hash(config: ClusterConfig, item_ids: list[int], enrich_key: str = ""
     payload = json.dumps(
         {
             "model": config.model,
+            "strategy": config.strategy,
             "k": config.k,
+            "seed": config.seed,
             "steer": config.steer,
             "domain": config.domain,
             "ids": sorted(item_ids),
@@ -160,7 +163,7 @@ async def run_clustering(
         other_k=config.other_k,
         on_stage=on_stage,
     )
-    result = _shape_result(config, h, items, themes, assignments)
+    result = shape_result(config, h, items, themes, assignments)
     if config.hierarchy_k >= 2:
         parents = await build_hierarchy(
             themes,
@@ -178,7 +181,7 @@ async def run_clustering(
     return result
 
 
-def _shape_result(
+def shape_result(
     config: ClusterConfig, h: str, items: list[ClusterItem], themes: list[Theme], assignments: list[Assignment]
 ) -> ClusterResult:
     """Turn raw themes + per-item assignments into the persisted/served rows:
