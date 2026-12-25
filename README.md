@@ -127,14 +127,14 @@ make_server(store).serve_forever()
 
 ## Put the runs on a server
 
-`feedback_clustering/web.py` is the same page behind a login, for a server that others can reach. It only reads runs, from the folder `RUNS_DIR`. The `Dockerfile` starts it on `PORT`:
+`feedback_clustering/web.py` is the same page behind a login page, for a server that others can reach. It only reads runs, from the folder `RUNS_DIR`. The `Dockerfile` starts it on `PORT`:
 
 ```bash
 docker build -t feedback-themes .
 docker run -p 8080:8080 -v "$PWD/runs:/data" -e APP_USER=me -e APP_PASSWORD="12 or more characters" feedback-themes
 ```
 
-Without `APP_USER` and `APP_PASSWORD`, every page stays locked. The browser sends the password with each request, so put HTTPS in front.
+Without `APP_USER` and `APP_PASSWORD`, every page stays locked. Put HTTPS in front. A login lasts 7 days, or until the server restarts.
 
 ## Test
 

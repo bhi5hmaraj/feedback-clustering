@@ -1,24 +1,30 @@
-"""The viewer for a public server: the same page and routes as `server.py`, behind a login.
+"""The viewer for a public server: the same page and routes as `server.py`, behind a login page.
 
     APP_USER=me APP_PASSWORD=... RUNS_DIR=/data uvicorn --factory feedback_clustering.web:app_from_env
 
-Needs the `web` extra. It only reads runs. The browser asks for the login (HTTP Basic), so put it behind HTTPS.
+Needs the `web` extra. It only reads runs. Put it behind HTTPS. Run one process: the sessions are in its memory,
+so a restart signs everyone out.
 """
 
 from __future__ import annotations
 
 import os
 import secrets
+import time
+from importlib.resources import files
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from feedback_clustering.server import page
 from feedback_clustering.store import RunStore
 
 MIN_PASSWORD = 12
+SESSION_SECONDS = 7 * 24 * 3600
+COOKIE = "__Host-session"  # a browser takes this name only with Secure, Path=/ and no Domain
+_ERROR = "<!-- error -->"
+_SIGN_OUT = '<form method="post" action="/logout" style="float:right"><button>Sign out</button></form>'
 
 
 def app_from_env() -> FastAPI:
@@ -32,19 +38,22 @@ def app_from_env() -> FastAPI:
 def create_app(store: RunStore, user: str, password: str) -> FastAPI:
     """Without a user, or with a short password, every page is locked."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    # Browsers do not agree on how to send other letters, so such a login would never open.
-    ready = bool(user) and len(password) >= MIN_PASSWORD and (user + password).isascii()
+    sessions: dict[str, float] = {}  # token -> when it ends
 
-    def login(given: Annotated[HTTPBasicCredentials | None, Depends(HTTPBasic(auto_error=False))]) -> None:
-        if not ready:
-            raise HTTPException(503, f"Set APP_USER, and APP_PASSWORD with {MIN_PASSWORD} or more plain characters.")
-        # Compare both parts each time, so that the time of the answer tells nothing.
-        right = given is not None and (
-            secrets.compare_digest(given.username.encode(), user.encode())
-            & secrets.compare_digest(given.password.encode(), password.encode())
-        )
-        if not right:
-            raise HTTPException(401, "Wrong login.", {"WWW-Authenticate": 'Basic realm="Feedback themes"'})
+    def is_set_up() -> None:
+        if not user or len(password) < MIN_PASSWORD:
+            raise HTTPException(503, f"Set APP_USER, and APP_PASSWORD with {MIN_PASSWORD} characters or more.")
+
+    def signed_in(request: Request) -> bool:
+        return sessions.get(request.cookies.get(COOKIE, ""), 0) > time.time()
+
+    def session(request: Request) -> None:
+        if not signed_in(request):
+            raise HTTPException(401, "Sign in first.")
+
+    def login_page(error: str = "", status: int = 200) -> HTMLResponse:
+        html = files("feedback_clustering").joinpath("login.html").read_text(encoding="utf-8")
+        return HTMLResponse(html.replace(_ERROR, error), status)
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
@@ -64,15 +73,47 @@ def create_app(store: RunStore, user: str, password: str) -> FastAPI:
     def health() -> dict:
         return {"ok": True}
 
-    @app.get("/", dependencies=[Depends(login)])
-    def viewer() -> HTMLResponse:
-        return HTMLResponse(page())
+    @app.get("/login", dependencies=[Depends(is_set_up)])
+    def ask() -> HTMLResponse:
+        return login_page()
 
-    @app.get("/api/runs", dependencies=[Depends(login)])
+    @app.post("/login", dependencies=[Depends(is_set_up)])
+    def sign_in(
+        given_user: Annotated[str, Form(alias="user")] = "", given: Annotated[str, Form(alias="password")] = ""
+    ):
+        # Compare both parts each time, so that the time of the answer tells nothing.
+        right = secrets.compare_digest(given_user.encode(), user.encode()) & secrets.compare_digest(
+            given.encode(), password.encode()
+        )
+        if not right:
+            return login_page("Wrong user or password.", 401)
+        now = time.time()
+        for token in [t for t, end in sessions.items() if end <= now]:
+            sessions.pop(token, None)
+        token = secrets.token_urlsafe(32)
+        sessions[token] = now + SESSION_SECONDS
+        response = RedirectResponse("/", 303)
+        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, secure=True, httponly=True, samesite="strict")
+        return response
+
+    @app.post("/logout")
+    def sign_out(request: Request) -> Response:
+        sessions.pop(request.cookies.get(COOKIE, ""), None)
+        response = RedirectResponse("/login", 303)
+        response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
+        return response
+
+    @app.get("/", dependencies=[Depends(is_set_up)])
+    def viewer(request: Request) -> Response:
+        if not signed_in(request):
+            return RedirectResponse("/login", 303)
+        return HTMLResponse(page().replace("<header>", "<header>" + _SIGN_OUT, 1))
+
+    @app.get("/api/runs", dependencies=[Depends(is_set_up), Depends(session)])
     def runs() -> list[dict]:
         return store.runs()
 
-    @app.get("/api/runs/{run_id}", dependencies=[Depends(login)])
+    @app.get("/api/runs/{run_id}", dependencies=[Depends(is_set_up), Depends(session)])
     def run(run_id: str) -> dict:
         try:
             return store.get(run_id)

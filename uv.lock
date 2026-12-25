@@ -293,6 +293,7 @@ minilm = [
 ]
 web = [
     { name = "fastapi" },
+    { name = "python-multipart" },
     { name = "uvicorn" },
 ]
 
@@ -304,6 +305,7 @@ dev = [
     { name = "onnxruntime" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
+    { name = "python-multipart" },
     { name = "tokenizers" },
 ]
 
@@ -314,6 +316,7 @@ requires-dist = [
     { name = "numpy" },
     { name = "onnxruntime", marker = "extra == 'minilm'", specifier = ">=1.20" },
     { name = "pydantic", specifier = ">=2" },
+    { name = "python-multipart", marker = "extra == 'web'", specifier = ">=0.0.18" },
     { name = "scipy" },
     { name = "tokenizers", marker = "extra == 'minilm'", specifier = ">=0.20,<1" },
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.30" },
@@ -328,6 +331,7 @@ dev = [
     { name = "onnxruntime", specifier = ">=1.20" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
+    { name = "python-multipart", specifier = ">=0.0.18" },
     { name = "tokenizers", specifier = ">=0.20,<1" },
 ]
 

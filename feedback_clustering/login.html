@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Feedback themes</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e9ebf0);--line:light-dark(#8a91a0,#6b7384);--blue:light-dark(#0b4f8a,#7db8ea);--red:light-dark(#c1121f,#ff8a8f)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:360px;margin:15vh auto 0;padding:16px}
+h1{font-size:28px;line-height:1.15;margin:0 0 20px}
+label{display:block;margin-bottom:14px}
+input,button{font:inherit;width:100%;min-height:44px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:inherit}
+button{background:var(--blue);border-color:var(--blue);color:var(--bg);font-weight:600;cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+[role=alert]{color:var(--red);margin:0 0 12px}
+[role=alert]:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Feedback themes</h1>
+  <form method="post" action="/login">
+    <p role="alert"><!-- error --></p>
+    <label>User <input name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button>Sign in</button>
+  </form>
+</main>
+</body>
+</html>
