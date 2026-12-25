@@ -83,3 +83,9 @@ async def test_the_cache_key_names_the_providers_model():
     assert result.themes[0]["label"] == "Export"
     assert result.inputs_hash == inputs_hash(ClusterConfig(k=1, model="fake-model"), [1])
     assert config.model == "another-model"  # the caller's config is left alone
+
+
+async def test_a_reply_that_does_not_fit_is_not_quoted_in_the_error():
+    with pytest.raises(LlmError) as e:
+        await FakeLlm("SECRET", attempts=1)("p", AssignmentSchema)
+    assert "SECRET" not in str(e.value)

@@ -5,6 +5,7 @@ import pytest
 from feedback_clustering.cluster_core import PointsSchema, parse_points, points_prompt
 from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem, inputs_hash, run_clustering
 from feedback_clustering.enrich import PointSplitter
+from feedback_clustering.llm import LlmRefused
 from feedback_clustering.store import RunStore
 
 ITEMS = [
@@ -140,3 +141,33 @@ async def test_a_saved_run_keeps_the_original_texts(tmp_path):
     assert [(o["id"], o["text"]) for o in record["originals"]] == [(i.id, i.text) for i in ITEMS]
     assert [a["theme"] for a in record["results"]["assignments"]] == ["Guides", "Refunds", "OTHER"]
     assert len(record["items"]) == 3
+
+
+def refusing(*words):
+    """Refuses each prompt that holds one of the words. Gives a praise point for each other text."""
+    prompts = []
+
+    async def llm(prompt, schema=None):
+        prompts.append(prompt)
+        if any(w in prompt for w in words):
+            raise LlmRefused()
+        return json.dumps({"points": [_point(1, "praise", "good")]})
+
+    return llm, prompts
+
+
+async def test_a_refused_text_has_no_points_and_the_others_of_its_batch_keep_theirs():
+    llm, prompts = refusing("REFUND")
+    refused = []
+    made = await PointSplitter(on_refused=refused.append)(ITEMS, llm)
+    assert refused == [ITEMS[0].text] and len(prompts) == 3  # the batch, then each text
+    assert [(i.text, i.metadata.get("kind")) for i in made] == [
+        (ITEMS[0].text, None),
+        ("refund: Something happened.", "praise"),
+    ]
+
+
+async def test_a_refusal_stops_the_run_when_nobody_counts_it():
+    llm, _ = refusing("REFUND")
+    with pytest.raises(LlmRefused):
+        await PointSplitter()(ITEMS, llm)

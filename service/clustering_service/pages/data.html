@@ -1,0 +1,63 @@
+<ul id="datasets" class="lines"></ul>
+<div id="add" hidden>
+  <h3>Add a file</h3>
+  <p class="soft">CSV, JSON or JSONL, up to 20 MB and 50,000 texts. You see the first rows before you save it.</p>
+  <form id="upload">
+    <label class="field">File <input id="file" name="file" type="file" accept=".csv,.json,.jsonl" required></label>
+    <div id="seen" hidden>
+      <div class="sheet" tabindex="0" role="region" aria-label="The first rows"><table id="rows"></table></div>
+      <p id="count" class="soft"></p>
+      <div class="two">
+        <label class="field">Column with the text <select id="text" name="text_column"></select></label>
+        <label class="field">Column with the id (optional) <select id="id" name="id_column"></select></label>
+      </div>
+      <label class="field">Name <input id="name" name="name" required maxlength="200"></label>
+      <button class="main">Save the texts</button>
+    </div>
+  </form>
+</div>
+<style>#seen{display:grid;gap:14px}</style>
+<script src="/static/app.js"></script>
+<script>
+let canEdit = false;
+async function load() {
+  const [p, datasets] = await Promise.all([api('GET', here), api('GET', `${here}/datasets`)]);
+  canEdit = p.role !== 'viewer';
+  $('add').hidden = !canEdit;
+  lines($('datasets'), datasets.map(d => el('li', {}, el('strong', { className: 'grow', textContent: d.name }), el('span', { className: 'soft', textContent: `${count(d.items, 'text')} · ${day(d.created_at)}` }),
+    ...(canEdit ? [button('Delete', () => remove(d.id), 'outline danger')] : []))), canEdit ? 'No texts yet. Add a file below.' : 'No texts yet.');
+}
+async function remove(id) {
+  const d = await api('GET', `datasets/${id}`);  // the runs of now, not of when the page opened
+  if (!confirm(`Delete "${d.name}"? Its ${count(d.items, 'text')}, their notes and ${count(d.runs, 'run')} go with it. You cannot undo this.`)) return;
+  const gone = await api('DELETE', `datasets/${id}`);
+  await load();
+  say(`Deleted "${d.name}" and ${count(gone.runs, 'run')}.`);
+}
+$('file').onchange = () => run(null, async () => {
+  $('seen').hidden = true;
+  const file = $('file').files[0];
+  if (!file) return;
+  const body = new FormData();
+  body.append('file', file);
+  const got = await api('POST', `${here}/datasets/preview`, body), columns = got.columns.map(c => [c, c]);
+  if ($('file').files[0] !== file) return;  // another file was picked in the meantime
+  $('rows').replaceChildren(el('thead', {}, el('tr', {}, ...got.columns.map(c => el('th', { scope: 'col', textContent: c })))),
+    el('tbody', {}, ...got.rows.map(r => el('tr', {}, ...got.columns.map(c => el('td', { textContent: typeof r[c] === 'object' && r[c] ? JSON.stringify(r[c]) : r[c] ?? '' }))))));
+  $('count').textContent = `${count(got.count, 'row')}. These are the first ${got.rows.length}.`;
+  const longest = c => Math.max(0, ...got.rows.map(r => String(r[c] ?? '').length));
+  options($('text'), columns, got.columns.includes('text') ? 'text' : got.columns.toSorted((a, b) => longest(b) - longest(a))[0]);
+  options($('id'), [['', 'None'], ...columns], '');
+  $('name').value = file.name.replace(/\.\w+$/, '');
+  $('seen').hidden = false;
+});
+onSubmit($('upload'), async () => {
+  const body = new FormData($('upload'));
+  if (!body.get('id_column')) body.delete('id_column');
+  const d = await api('POST', `${here}/datasets`, body);
+  $('upload').reset(); $('seen').hidden = true;
+  await load();
+  say(`Saved ${count(d.items, 'text')}${d.skipped ? `, and left out ${count(d.skipped, 'row')} with no text` : ''}.`);
+});
+run(null, load);
+</script>

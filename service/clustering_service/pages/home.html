@@ -1,0 +1,19 @@
+<ul id="projects" class="lines"></ul>
+<div id="add" hidden>
+  <h3>New project</h3>
+  <form id="new">
+    <label class="field">Name <input name="name" required maxlength="200"></label>
+    <label class="field">What the texts are, in a few words <input name="domain" maxlength="500" placeholder="reviews of a coffee shop"></label>
+    <button class="main">Create project</button>
+  </form>
+</div>
+<script src="/static/app.js"></script>
+<script>
+run(null, async () => {
+  const [me, projects] = await Promise.all([api('GET', 'me'), api('GET', 'projects')]);
+  lines($('projects'), projects.map(p => el('li', {}, el('a', { href: `/p/${p.id}/`, textContent: p.name, className: 'grow' }), el('span', { className: 'soft', textContent: p.role }))),
+    me.can_create_projects ? 'No projects yet. Create the first one below.' : 'No projects yet. Ask an owner of a project for an invite link.');
+  $('add').hidden = !me.can_create_projects;
+});
+onSubmit($('new'), async data => { location.href = `/p/${(await api('POST', 'projects', data)).id}/data`; });
+</script>

@@ -1,0 +1,88 @@
+<p id="off" class="error" hidden></p>
+<form id="new">
+  <fieldset><legend>Texts</legend><div id="datasets"></div></fieldset>
+  <label class="field">Name <input name="name" maxlength="200"></label>
+  <label class="field">What the texts are, in a few words <input name="domain" id="domain" maxlength="500"></label>
+  <label class="field">What the themes should be about (optional) <textarea name="steer" maxlength="2000" rows="2"></textarea></label>
+  <div class="two">
+    <label class="field">Most themes <input name="k" type="number" min="2" max="40" value="12" required></label>
+    <label class="field">Method <select name="strategy"><option value="induce_assign">Themes first, then each text</option><option value="kmeans_name">Groups first, then names</option></select></label>
+    <label class="field">Model for the themes <select name="model" id="model"></select></label>
+    <label class="field">Model for the many small calls <select name="assign_model" id="assign_model"></select></label>
+  </div>
+  <label class="check"><input name="split" id="split" type="checkbox"> First split each text into its separate points</label>
+  <label class="field" id="kinds" hidden>Points to keep <select name="kind"><option value="">All</option><option value="praise">Praise</option><option value="complaint">Complaints</option><option value="request">Requests</option></select></label>
+  <details>
+    <summary>More options</summary>
+    <div class="more">
+      <label class="field">Only the texts with these values: one column=value on each line <textarea name="filter" id="filter" rows="2"></textarea></label>
+      <p id="keys" class="soft"></p>
+      <div class="two">
+        <label class="field">Column to count in each theme <select name="rollup_key" id="rollup"></select></label>
+        <label class="field">Seed <input name="seed" type="number" min="0" max="2147483647" value="0" required></label>
+      </div>
+    </div>
+  </details>
+  <p id="estimate" role="status">Choose the texts to see what the run needs.</p>
+  <label class="field">Stop the run at this many dollars <input name="limit_usd" id="limit" type="number" min="0" step="0.01" required></label>
+  <button class="main">Start the run</button>
+</form>
+<style>.more{display:grid;gap:14px;padding-top:8px}</style>
+<script src="/static/app.js"></script>
+<script>
+const form = $('new');
+let datasets = [], spent = '', timer, asked = 0, key = crypto.randomUUID();
+function wanted() {
+  const d = Object.fromEntries(new FormData(form)), filter = {};
+  for (const line of d.filter.split('\n').filter(l => l.trim())) {
+    const at = line.indexOf('=');
+    if (at < 1) throw new Error('Write each filter as column=value.');
+    filter[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+  }
+  return {
+    datasets: new FormData(form).getAll('dataset'), filter,
+    config: {
+      model: d.model, assign_model: d.assign_model, domain: d.domain, k: Number(d.k), steer: d.steer.trim() || null, strategy: d.strategy,
+      split: $('split').checked, kind: ($('split').checked && d.kind) || null, rollup_key: d.rollup_key || null, seed: Number(d.seed),
+    },
+  };
+}
+async function estimate() {
+  const mine = ++asked;
+  try {
+    const run = wanted();
+    if (!run.datasets.length || !run.config.model) return;
+    const e = await api('POST', `${here}/runs/estimate`, run);
+    if (mine !== asked) return;  // the form changed in the meantime
+    $('estimate').textContent = `${count(e.texts, 'text')}, about ${count(e.llm_calls, 'LLM call')} and ${dollars(e.cost_usd)}. ${spent}`;
+    if (!$('limit').dataset.typed) $('limit').value = Math.max(0.01, Math.ceil(e.cost_usd * 200) / 100).toFixed(2);  // room for a wrong guess
+  } catch (e) { if (mine === asked) $('estimate').textContent = e.message; }
+}
+$('limit').addEventListener('input', () => { $('limit').dataset.typed = true; });
+form.oninput = () => {
+  key = crypto.randomUUID();  // other options are another run; the same options sent twice are one run
+  $('kinds').hidden = !$('split').checked;
+  clearTimeout(timer); timer = setTimeout(estimate, 400);
+};
+onSubmit(form, async data => {
+  const run = wanted();
+  if (!run.datasets.length) throw new Error('Choose the texts first.');
+  await api('POST', `${here}/runs`, { ...run, name: data.name, limit_usd: Number(data.limit_usd) }, { 'Idempotency-Key': key });
+  location.href = './';
+});
+run(null, async () => {
+  const [me, p, sets] = await Promise.all([api('GET', 'me'), api('GET', here), api('GET', `${here}/datasets`)]);
+  datasets = sets;
+  spent = `This month the project spent ${dollars(p.spent_this_month_usd)} of ${dollars(p.monthly_limit_usd)}.`;
+  $('off').hidden = !me.runs_off; $('off').textContent = me.runs_off ?? '';
+  form.querySelector('.main').disabled = !!me.runs_off;
+  $('datasets').replaceChildren(...(sets.length ? sets.map(d => el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'dataset', value: d.id, checked: sets.length === 1 }), `${d.name} · ${count(d.items, 'text')}`))
+    : [el('a', { href: 'data', textContent: 'Add your texts first.' })]));
+  for (const id of ['model', 'assign_model']) options($(id), me.models.map(m => [m, m]));
+  $('domain').value = p.domain;
+  const keys = [...new Set(sets.flatMap(d => d.metadata_keys))];
+  $('keys').textContent = keys.length ? `Columns: ${keys.join(', ')}` : '';
+  options($('rollup'), [['', 'None'], ...keys.map(k => [k, k])], '');
+  await estimate();
+});
+</script>

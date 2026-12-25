@@ -88,7 +88,8 @@ CacheLookupFn = Callable[[str], Awaitable["ClusterResult | None"]]  # (inputs_ha
 
 
 def inputs_hash(config: ClusterConfig, item_ids: list[int], enrich_key: str = "") -> str:
-    """Fingerprint a run's output determinants: model, k, steer, domain, the corpus, and the enricher if any.
+    """Fingerprint a run's output determinants: model, strategy, k, seed, steer, domain, the corpus, and the enricher
+    if any. The key of a `PointSplitter` holds the kinds of points that it keeps.
 
     limit/source/filters only decide *which* ids come back, and the ids are hashed
     directly — so two queries that select the same corpus dedup correctly.
@@ -96,7 +97,9 @@ def inputs_hash(config: ClusterConfig, item_ids: list[int], enrich_key: str = ""
     payload = json.dumps(
         {
             "model": config.model,
+            "strategy": config.strategy,
             "k": config.k,
+            "seed": config.seed,
             "steer": config.steer,
             "domain": config.domain,
             "ids": sorted(item_ids),
@@ -160,7 +163,7 @@ async def run_clustering(
         other_k=config.other_k,
         on_stage=on_stage,
     )
-    result = _shape_result(config, h, items, themes, assignments)
+    result = shape_result(config, h, items, themes, assignments)
     if config.hierarchy_k >= 2:
         parents = await build_hierarchy(
             themes,
@@ -178,7 +181,7 @@ async def run_clustering(
     return result
 
 
-def _shape_result(
+def shape_result(
     config: ClusterConfig, h: str, items: list[ClusterItem], themes: list[Theme], assignments: list[Assignment]
 ) -> ClusterResult:
     """Turn raw themes + per-item assignments into the persisted/served rows:
@@ -196,21 +199,22 @@ def _shape_result(
         rows.append(row)
         members.setdefault(a.label, []).append(row)
 
-    theme_defs = [{"label": t.label, "description": t.description} for t in themes] + [
-        {"label": OTHER, "description": ""}
-    ]
+    # One row for each label: the model can give the same one twice, or OTHER.
+    descriptions: dict[str, str] = {}
+    for t in [*(t for t in themes if t.label != OTHER), Theme(OTHER, "")]:
+        descriptions.setdefault(t.label, t.description)
     total = len(rows)
     nodes = [
         {
-            "label": t["label"],
-            "description": t["description"],
+            "label": label,
+            "description": description,
             "count": len(group),
             "pct": round(100 * len(group) / total) if total else 0,
             "fit": round(sum(m["fit"] for m in group) / len(group), 2),
             "metadata_mix": _metadata_mix(group, config.rollup_key),
         }
-        for t in theme_defs
-        if (group := members.get(t["label"], []))
+        for label, description in descriptions.items()
+        if (group := members.get(label, []))
     ]
     nodes.sort(key=lambda n: n["count"], reverse=True)
     return ClusterResult(
