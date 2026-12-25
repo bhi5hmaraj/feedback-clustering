@@ -200,8 +200,8 @@ def shape_result(
         members.setdefault(a.label, []).append(row)
 
     # One row for each label: the model can give the same one twice, or OTHER.
-    descriptions = {OTHER: ""}
-    for t in themes:
+    descriptions: dict[str, str] = {}
+    for t in [*(t for t in themes if t.label != OTHER), Theme(OTHER, "")]:
         descriptions.setdefault(t.label, t.description)
     total = len(rows)
     nodes = [

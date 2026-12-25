@@ -18,7 +18,7 @@ class Conflict(Exception):
         self.note = note
 
 
-def _key(entry: dict) -> str:
+def entry_key(entry: dict) -> str:
     # Not the run: a new run over the same texts keeps their notes.
     return hashlib.sha256(json.dumps([str(entry["id"]), entry["text"]]).encode()).hexdigest()
 
@@ -48,11 +48,11 @@ class NoteStore:
         """The notes of a run: raw entry id -> its text and when it changed."""
         with self._open() as db:
             notes = {k: {"text": t, "updated": u} for k, t, u in db.execute("SELECT key, text, updated FROM notes")}
-        return {str(e["id"]): notes[k] for e in raw_entries(run) if (k := _key(e)) in notes}
+        return {str(e["id"]): notes[k] for e in raw_entries(run) if (k := entry_key(e)) in notes}
 
     def save(self, entry: dict, text: str, seen: str | None) -> dict | None:
         """Write the note of a raw entry. An empty text removes it. `seen` is the `updated` that the writer read."""
-        key = _key(entry)
+        key = entry_key(entry)
         with self._open() as db, db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT text, updated FROM notes WHERE key = ?", (key,)).fetchone()
