@@ -99,7 +99,7 @@ Changes in the library, each with tests:
   error, `LlmRefused`. In the service a refused text becomes OTHER, or a text with no points, and the step counts it.
 - `shape_result` is public, and `strategy`, `seed` and `kind` count in `inputs_hash`.
 
-`MODELS` is JSON: `{"opus": {"id": "...", "input": 4, "output": 20}, ...}`, dollars for a million tokens. It has no default
+`MODELS` is JSON: `{"large": {"id": "...", "input": 4, "output": 20}, ...}`, dollars for a million tokens. It has no default
 in the code, and the code and the docs name no model id. Without `MODELS` or `ANTHROPIC_API_KEY`, everything works but
 starting a run, which is refused with a message that says which variable is missing. `LLM=fake` gives a fake model with
 the same port, for tests and for work on a laptop; it is refused when `RAILWAY_ENVIRONMENT` is set.
