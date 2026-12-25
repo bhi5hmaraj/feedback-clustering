@@ -7,8 +7,7 @@ from uuid import UUID
 import asyncpg
 from feedback_clustering.cluster_core import OTHER
 
-from clustering_service.access import Caller, Refused, not_found
-from clustering_service.core.events import add_event
+from clustering_service.access import Caller, Refused, add_event, not_found, one_line
 from clustering_service.core.runs import project_of
 from clustering_service.db import Db
 
@@ -87,11 +86,11 @@ async def edit_theme(
     """`conflict` when another theme of the run has this label."""
     project_id, run_id = await _theme(db, who, theme_id, "editor")
     if label is not None:
-        label = label.strip()
-        if not label or len(label) > MAX_LABEL or label.upper() == OTHER:
-            raise Refused("invalid", f"label: give a name of 1 to {MAX_LABEL} characters that is not {OTHER}.")
-    if description is not None and len(description) > MAX_DESCRIPTION:
-        raise Refused("invalid", f"description: {MAX_DESCRIPTION:,} characters at most.")
+        label = one_line(label, "the name of the theme", MAX_LABEL)
+        if label.upper() == OTHER:
+            raise Refused("invalid", f"{OTHER} is the name for the points that fit no theme. Choose another one.")
+    if description is not None:
+        description = one_line(description, "the description", MAX_DESCRIPTION, empty=True)
     async with db.acquire() as conn, conn.transaction():
         await _lock(conn, run_id, theme_id)
         if await conn.fetchval(
@@ -103,7 +102,7 @@ async def edit_theme(
             "UPDATE themes SET label = coalesce($2, label), description = coalesce($3, description) WHERE id = $1",
             theme_id, label, description,
         )  # fmt: skip
-        await add_event(conn, who, project_id, "theme.edited", run_id=run_id, theme=theme_id)
+        await add_event(conn, who, project_id, "theme_edited", run_id=run_id, theme=theme_id)
     return await _get(db, who, run_id, theme_id)
 
 
@@ -118,7 +117,7 @@ async def merge_themes(db: Db, who: Caller, theme_id: int, *, into: int) -> dict
             "UPDATE run_items SET theme_id = $3 WHERE run_id = $1 AND theme_id = $2", run_id, theme_id, into
         )
         await conn.execute("UPDATE themes SET merged_into = $2 WHERE id = $1", theme_id, into)
-        await add_event(conn, who, project_id, "theme.merged", run_id=run_id, theme=theme_id, into=into)
+        await add_event(conn, who, project_id, "theme_merged", run_id=run_id, theme=theme_id, into=into)
     return await _get(db, who, run_id, into)
 
 
@@ -133,5 +132,5 @@ async def move_point(db: Db, who: Caller, run_id: UUID, position: int, *, theme_
         )  # fmt: skip
         if row is None:
             raise not_found()
-        await add_event(conn, who, project_id, "point.moved", run_id=run_id, position=position, theme=theme_id)
+        await add_event(conn, who, project_id, "point_moved", run_id=run_id, position=position, theme=theme_id)
     return _point(row)

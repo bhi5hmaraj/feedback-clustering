@@ -17,10 +17,10 @@ from feedback_clustering.server import page
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from clustering_service import llm
-from clustering_service.access import Caller, Refused, Role, allow, not_found
+from clustering_service.access import Caller, Refused, Role, add_event, allow, not_found, one_line
 from clustering_service.core import items
-from clustering_service.core.events import add_event
-from clustering_service.db import Db
+from clustering_service.core.projects import dollars
+from clustering_service.db import Db, clean, plain
 
 MAX_RUN_TEXTS = 20_000
 MAX_NAME = 200
@@ -60,7 +60,7 @@ async def project_of(db: Db, who: Caller, run_id: UUID, need: Role) -> UUID:
 
 def _check(config: dict) -> RunConfig:
     try:
-        got = RunConfig(**config)
+        got = RunConfig(**{k: clean(v) if isinstance(v, str) else v for k, v in config.items()})
     except ValidationError as e:
         # The rule only: the input can hold a text of a user.
         rules = (": ".join(filter(None, (".".join(map(str, x["loc"])), x["msg"]))) for x in e.errors())
@@ -83,7 +83,7 @@ async def _pick(db: Db, project_id: UUID, datasets: list[UUID], filter: dict[str
     rows = await db.fetch(
         "SELECT id, length(text) AS size FROM items WHERE project_id = $1 AND dataset_id = ANY($2)"
         " AND metadata @> $3 ORDER BY id LIMIT $4",
-        project_id, datasets, filter or {}, MAX_RUN_TEXTS + 1,
+        project_id, datasets, {clean(k): clean(v) for k, v in (filter or {}).items()}, MAX_RUN_TEXTS + 1,
     )  # fmt: skip
     if len(rows) > MAX_RUN_TEXTS:
         raise Refused("invalid", f"A run takes {MAX_RUN_TEXTS:,} texts at most. Choose fewer datasets or add a filter.")
@@ -93,21 +93,21 @@ async def _pick(db: Db, project_id: UUID, datasets: list[UUID], filter: dict[str
 
 
 def _estimate(config: RunConfig, sizes: list[int]) -> tuple[int, float]:
-    """The calls and the dollars of a run, by the size of its prompts and usual replies. A token is about 4 letters."""
+    """The calls and the cost of a run, by the size of its prompts and usual replies. A token is about 4 letters."""
     big, small = llm.models()[config.model], llm.models()[config.assign_model or config.model]
     n, tokens = len(sizes), sum(sizes) / 4
-    calls, dollars = 0, 0.0
+    calls, cost = 0, 0.0
     if config.split:
         batches = math.ceil(n / 8)
-        calls, dollars = batches, small.cost(tokens + 500 * batches, 130 * n)
+        calls, cost = batches, small.cost(tokens + 500 * batches, 130 * n)
         n, tokens = 2 * n, 2 * n * 30  # about two points in a text, of about 30 tokens each
     each = tokens / n
     if config.strategy == "kmeans_name":
         k = min(config.k, n)
-        return calls + k, dollars + big.cost(k * (14 * each + 150), 100 * k)
+        return calls + k, cost + big.cost(k * (14 * each + 150), 100 * k)
     sample = induction_sample_size(n, config.k)
-    dollars += big.cost(sample * each + 300, 60 * config.k)
-    return calls + 1 + n, dollars + small.cost(tokens + n * (150 + 10 * config.k), 80 * n)
+    cost += big.cost(sample * each + 300, 60 * config.k)
+    return calls + 1 + n, cost + small.cost(tokens + n * (150 + 10 * config.k), 80 * n)
 
 
 async def estimate_run(
@@ -117,8 +117,8 @@ async def estimate_run(
     await allow(db, who, project_id, "viewer")
     checked = _check(config)
     rows = await _pick(db, project_id, datasets, filter)
-    calls, dollars = _estimate(checked, [r["size"] for r in rows])
-    return {"texts": len(rows), "llm_calls": calls, "cost_usd": round(dollars, 4)}
+    calls, cost = _estimate(checked, [r["size"] for r in rows])
+    return {"texts": len(rows), "llm_calls": calls, "cost_usd": round(cost, 4)}
 
 
 async def start_run(
@@ -128,14 +128,14 @@ async def start_run(
 ) -> dict:  # fmt: skip
     """Put a run in the queue and answer at once with get_run()."""
     await allow(db, who, project_id, "editor")
+    idempotency_key = clean(idempotency_key or "")[:200] or None
     same = "SELECT id FROM runs WHERE project_id = $1 AND idempotency_key = $2"
     if idempotency_key and (run_id := await db.fetchval(same, project_id, idempotency_key)):
         return await get_run(db, who, run_id)
     if why := llm.runs_off():
         raise Refused("invalid", why)
     checked = _check(config)
-    if not 0 <= limit_usd < 100_000_000:  # also stops NaN
-        raise Refused("invalid", "limit_usd: give the most dollars that the run can spend.")
+    limit_usd = dollars(limit_usd)
     rows = await _pick(db, project_id, datasets, filter)
     if not name.strip():
         name = await db.fetchval(
@@ -143,22 +143,16 @@ async def start_run(
         )
     run_id = await db.fetchval(
         "INSERT INTO runs (project_id, name, config, item_ids, limit_usd, idempotency_key, created_by, created_by_key)"
-        " VALUES ($1, $2, $3, $4, round($5::float8::numeric, 2), $6, $7, $8)"
+        " VALUES ($1, $2, $3, $4, $5::float8::numeric, $6, $7, $8)"
         " ON CONFLICT (project_id, idempotency_key) DO NOTHING RETURNING id",
-        project_id, _name(name), checked.model_dump(), [r["id"] for r in rows], limit_usd, idempotency_key or None,
+        project_id, one_line(name[:MAX_NAME], "the name of the run", MAX_NAME), checked.model_dump(), [r["id"] for r in rows], limit_usd, idempotency_key,
         who.user_id, who.key_id,
     )  # fmt: skip
     if run_id is None:  # the same key at the same time
         run_id = await db.fetchval(same, project_id, idempotency_key)
     else:
-        await add_event(db, who, project_id, "run.started", run_id=run_id, texts=len(rows))
+        await add_event(db, who, project_id, "run_started", run_id=run_id, texts=len(rows))
     return await get_run(db, who, run_id)
-
-
-def _name(name: str) -> str:
-    if not (name := name.strip()):
-        raise Refused("invalid", "Give the run a name.")
-    return name[:MAX_NAME]
 
 
 _COLUMNS = (
@@ -168,15 +162,7 @@ _COLUMNS = (
 
 
 def _view(row: asyncpg.Record) -> dict:
-    return dict(row) | {
-        "id": str(row["id"]),
-        "project_id": str(row["project_id"]),
-        "seconds": _seconds(row),
-        "limit_usd": float(row["limit_usd"]),
-        "cost_usd": float(row["cost_usd"]),
-        "created_at": row["created_at"].isoformat(),
-        "finished_at": row["finished_at"].isoformat() if row["finished_at"] else None,
-    }
+    return plain(row) | {"seconds": _seconds(row)}
 
 
 def _seconds(row: asyncpg.Record) -> float | None:
@@ -199,14 +185,14 @@ async def get_run(db: Db, who: Caller, run_id: UUID) -> dict:
 
 async def rename_run(db: Db, who: Caller, run_id: UUID, *, name: str) -> dict:
     await project_of(db, who, run_id, "editor")
-    await db.execute("UPDATE runs SET name = $2 WHERE id = $1", run_id, _name(name))
+    await db.execute("UPDATE runs SET name = $2 WHERE id = $1", run_id, one_line(name, "the name of the run", MAX_NAME))
     return await get_run(db, who, run_id)
 
 
 async def delete_run(db: Db, who: Caller, run_id: UUID) -> dict:
     project_id = await project_of(db, who, run_id, "editor")
     await db.execute("DELETE FROM runs WHERE id = $1", run_id)
-    await add_event(db, who, project_id, "run.deleted", run=str(run_id))
+    await add_event(db, who, project_id, "run_deleted", run=str(run_id))
     return {"deleted": str(run_id)}
 
 
@@ -220,7 +206,7 @@ async def cancel_run(db: Db, who: Caller, run_id: UUID) -> dict:
     )
     if stopped is None:
         raise Refused("conflict", "This run has ended.")
-    await add_event(db, who, project_id, "run.cancelled", run_id=run_id)
+    await add_event(db, who, project_id, "run_cancelled", run_id=run_id)
     return await get_run(db, who, run_id)
 
 

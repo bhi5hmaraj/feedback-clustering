@@ -32,7 +32,7 @@ async def test_a_run_waits_in_the_queue_with_its_texts_fixed(world):
     row = await world.db.fetchrow("SELECT item_ids, created_by FROM runs")
     assert row["item_ids"] == [ids[0], ids[2], more[0]]
     assert row["created_by"] == world.callers["editor"].user_id
-    assert await world.db.fetchval("SELECT kind FROM events") == "run.started"
+    assert await world.db.fetchval("SELECT kind FROM events") == "run_started"
 
 
 async def test_the_same_key_gives_the_same_run(world):
@@ -67,7 +67,7 @@ async def test_a_run_needs_texts_of_the_project_and_a_limit(world, monkeypatch):
     await refused("invalid", ask(world, datasets=[]), "No text")
     await refused("invalid", ask(world, datasets=[dataset], filter={"city": "x"}), "No text")
     for limit in (-1, float("nan"), float("inf")):
-        await refused("invalid", ask(world, datasets=[dataset], limit_usd=limit), "limit_usd")
+        await refused("invalid", ask(world, datasets=[dataset], limit_usd=limit), "The limit")
     monkeypatch.setattr(runs, "MAX_RUN_TEXTS", 1)
     await refused("invalid", ask(world, datasets=[dataset]), "1 texts at most")
 

@@ -50,7 +50,7 @@ async def test_an_edit_keeps_the_answer_of_the_model(world, run):
     assert record["theme_ids"] == {"Drinks": a}
     assert [(t["label"], t["count"]) for t in record["results"]["themes"]] == [("Drinks", 3), ("OTHER", 1)]
     kinds = await world.db.fetch("SELECT kind, data FROM events ORDER BY id")
-    assert [k["kind"] for k in kinds] == ["theme.edited"] * 2 + ["point.moved"] * 2 + ["theme.merged"]
+    assert [k["kind"] for k in kinds] == ["theme_edited"] * 2 + ["point_moved"] * 2 + ["theme_merged"]
     assert "Drinks" not in str([k["data"] for k in kinds])
 
 

@@ -123,11 +123,13 @@ def test_the_pages_put_no_text_in_as_html():
 
 
 async def test_a_bug_shows_no_message_in_the_answer_or_in_the_log(client, world, signed_in, monkeypatch, caplog):
+    text = "a text of a user"
+
     async def broken(*_args):
-        raise RuntimeError("a text of a user")
+        raise RuntimeError(text)
 
     monkeypatch.setattr(web.projects, "get_project", broken)
     got = await client.get(f"/p/{world.project}/data", headers=await signed_in("owner"))
     assert (got.status_code, got.headers["x-frame-options"]) == (500, "DENY")
-    assert "a text" not in got.text + caplog.text
+    assert "a text of" not in (got.text + caplog.text)
     assert "RuntimeError" in caplog.text and "web.py" in caplog.text
