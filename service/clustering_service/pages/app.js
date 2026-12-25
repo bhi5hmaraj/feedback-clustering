@@ -32,7 +32,7 @@ const options = (select, values, chosen) => { select.replaceChildren(...values.m
 const lines = (list, rows, empty) => list.replaceChildren(...(rows.length ? rows : [el('li', { className: 'soft', textContent: empty })]));
 // A secret that the server shows only once.
 function showOnce(place, words, ...texts) {
-  place.replaceChildren(el('div', { className: 'once' }, words, ...texts.map(t => el('pre', { textContent: t })), button('Copy', async () => { await navigator.clipboard.writeText(texts.at(-1)); say('Copied.'); })));
+  place.replaceChildren(el('div', { className: 'once' }, words, ...texts.flatMap(t => [el('pre', { textContent: t }), button('Copy', async () => { await navigator.clipboard.writeText(t); say('Copied.'); })])));
 }
 
 const menu = on => { $('side').classList.toggle('open', on); $('menu').setAttribute('aria-expanded', on); if (on) $('side').querySelector('a,button').focus(); };

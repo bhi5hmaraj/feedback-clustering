@@ -71,7 +71,7 @@ Great coffee and friendly staff,5,Pune
   await go(me, 'New run');
   await me.getByText(/5 texts, about 6 LLM calls/).waitFor();
   assert.equal(await me.getByLabel('What the texts are').inputValue(), 'reviews of a cafe');
-  await me.getByLabel('Name').fill('First run');
+  await me.getByRole('textbox', { name: 'Name' }).fill('First run');
   await me.getByLabel('Most themes').fill('3');
   await look(me, 'new-run');
   await me.getByRole('button', { name: 'Start the run' }).click();
@@ -172,7 +172,6 @@ Great coffee and friendly staff,5,Pune
   await go(me, 'Settings');
   await me.getByRole('button', { name: 'Delete the project' }).click();
   await me.getByText('No projects yet').waitFor();
-  await me.getByRole('button', { name: 'Sign out' }).waitFor({ state: 'attached' });
   await menu(me);
   await me.getByRole('button', { name: 'Sign out' }).click();
   await me.getByRole('button', { name: 'Sign in' }).waitFor();

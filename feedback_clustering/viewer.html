@@ -39,6 +39,8 @@ kbd{font:inherit;font-size:11px;color:var(--soft);border:1px solid var(--line);b
 main{display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:8px;margin:8px 8px 8px 0;overflow:hidden;container-type:inline-size}
 .bar{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--line)}
 .bar h2{flex:0 1 auto}
+.bar button{flex:none}
+#keys{overflow:hidden;white-space:nowrap}
 #menu{display:none}
 #status:empty,#about:empty{display:none}
 #status,#about{padding:8px 16px;border-bottom:1px solid var(--line)}
@@ -205,7 +207,7 @@ function fill(list, entries) {
 }
 const showRuns = () => fill($('runs'), runs.map(r => entry(r.name, r.status === 'done' ? r.summary.n_items : r.status, r.id === runId, () => r.id === runId || open(r.id))));
 function showThemes() {
-  const pick = label => () => { theme = label; panel = null; showThemes(); showItems(); showPanel(); };
+  const pick = label => () => { theme = label; panel = null; showStatus(); showThemes(); showItems(); showPanel(); };
   $('themes-title').hidden = !run.items.length;
   fill($('themes'), !run.items.length ? [] : [entry(run.originals ? 'All points' : 'All texts', run.items.length, theme === null, pick(null)),
     ...(run.originals ? [entry('Original texts', run.originals.length, theme === ORIGINALS, pick(ORIGINALS))] : []),

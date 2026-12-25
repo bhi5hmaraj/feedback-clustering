@@ -11,8 +11,8 @@
 #content{flex:1;overflow-y:auto;padding:20px 16px 64px}
 #content>*{max-width:760px}
 #content h3{margin:32px 0 8px;font-size:14px}
-#content h3:first-child{margin-top:0}
-#content>p{margin-bottom:12px}
+#content>:first-child,#content>:first-child>h3{margin-top:0}
+#content p{margin-bottom:12px}
 #content form{display:grid;gap:14px}
 label.field{display:grid;gap:4px;color:var(--soft)}
 label.check{display:flex;align-items:center;gap:8px;min-height:28px}
@@ -26,7 +26,7 @@ legend{padding:0;color:var(--soft)}
 .main:hover{background:#4a54b8}
 button:disabled{opacity:.55;cursor:default}
 .danger{color:var(--red)}
-.lines{list-style:none;padding:0;border-top:1px solid var(--line)}
+.lines{list-style:none;padding:0;margin-bottom:14px;border-top:1px solid var(--line)}
 .lines li{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:44px;padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .lines a{color:inherit;font-weight:500;text-decoration:none}
 .lines a:hover{text-decoration:underline}
