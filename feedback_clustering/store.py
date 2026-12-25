@@ -43,7 +43,7 @@ class RunStore:
         """Every run, newest first, without its texts and results."""
         records = [json.loads(path.read_text()) for path in self.folder.glob("*.json")]
         records.sort(key=lambda r: r["started"], reverse=True)
-        return [{k: v for k, v in r.items() if k not in _BIG_KEYS} for r in records]
+        return [{k: v for k, v in r.items() if k not in _BIG_KEYS} | {"split": "originals" in r} for r in records]
 
     def get(self, run_id: str) -> dict:
         """One whole run. Raise KeyError when there is none."""

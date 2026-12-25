@@ -58,7 +58,7 @@ main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;a
     <h2 id="title" tabindex="-1"></h2>
     <p id="about"></p>
     <div id="filters"></div>
-    <p id="shown" class="soft"></p>
+    <p class="soft"><span id="shown"></span> <button id="csv" type="button">Download CSV</button></p>
     <div id="items"></div>
     <button id="more">Show more</button>
   </section>
@@ -87,7 +87,7 @@ const STEPS = {
 const ORIGINALS = Symbol('originals');  // the view of the texts from before the split
 let run, theme, items, originals, limit, timer, filters = {};
 
-const noun = (r = run) => r.steps.some(s => s.stage === 'enriching') ? 'points' : 'texts';
+const noun = (r = run) => r.split || r.originals || r.steps.some(s => s.stage === 'enriching') ? 'points' : 'texts';
 
 function stepLine(s, i) {
   const next = run.steps[i + 1], end = next ? next.at_seconds : run.seconds;
@@ -147,15 +147,27 @@ function buildFilters() {
   $('filters').replaceChildren(search, ...selects);
 }
 
-function showItems() {
+// What the theme, the filters and the search let through. An original matches when it, or one of its points, matches.
+function matches() {
   const words = $('search').value.trim().toLowerCase();
+  return (theme === ORIGINALS ? originals : items).filter(i => (typeof theme !== 'string' || (i.assignment && i.assignment.theme === theme))
+    && Object.entries(filters).every(([k, v]) => !v || [i, ...i.points].some(p => p.metadata[k] === v))
+    && (!words || [i, ...i.points].some(p => (p.text + ' ' + Object.values(p.metadata).join(' ')).toLowerCase().includes(words))));
+}
+
+function csv(list) {
+  const keys = [...new Set(list.flatMap(i => Object.keys(i.metadata)))];
+  const rows = list.map(i => [i.id, i.text, i.assignment ? i.assignment.theme : '', i.assignment ? i.assignment.fit : '', i.original ? i.original.text : '', ...keys.map(k => i.metadata[k] ?? '')]);
+  // A spreadsheet runs a cell that starts with one of these signs as a formula.
+  const cell = v => '"' + String(v).replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""') + '"';
+  return '\ufeff' + [['id', 'text', 'theme', 'fit', 'original_text', ...keys], ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+}
+
+function showItems() {
   const t = run.results && run.results.themes.find(t => t.label === theme);
   $('title').textContent = theme === ORIGINALS ? 'Original texts' : theme !== null ? theme : run.originals ? 'All points' : 'All raw texts';
   $('about').textContent = theme === ORIGINALS ? 'Each text as it was written, with the points taken from it.' : theme === 'OTHER' ? 'Texts that fit none of the themes.' : t ? t.description : '';
-  // An original matches when it, or one of its points, matches.
-  const found = (theme === ORIGINALS ? originals : items).filter(i => (typeof theme !== 'string' || (i.assignment && i.assignment.theme === theme))
-    && Object.entries(filters).every(([k, v]) => !v || [i, ...i.points].some(p => p.metadata[k] === v))
-    && (!words || [i, ...i.points].some(p => (p.text + ' ' + Object.values(p.metadata).join(' ')).toLowerCase().includes(words))));
+  const found = matches();
   const what = theme === ORIGINALS ? 'texts' : noun();
   $('shown').textContent = `${found.length} ${found.length === 1 ? what.slice(0, -1) : what}`;
   $('items').replaceChildren(...found.slice(0, limit).map(i => {
@@ -208,6 +220,11 @@ async function start() {
   } catch (e) { $('status').className = 'error'; $('status').textContent = `Could not read the runs. ${e.message}`; }
 }
 $('runs').onchange = () => { document.querySelector('main').hidden = true; open($('runs').value); };
+$('csv').onclick = () => {
+  const a = el('a', { href: URL.createObjectURL(new Blob([csv(matches())], { type: 'text/csv' })), download: `${run.name} ${$('title').textContent}`.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 100) + '.csv' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 $('more').onclick = () => { limit += PAGE; showItems(); };
 start();
 }
