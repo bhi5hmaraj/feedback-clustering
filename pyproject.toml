@@ -24,4 +24,3 @@ feedback_clustering = ["*.html"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["."]
-testpaths = ["tests"]
