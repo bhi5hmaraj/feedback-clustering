@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
+from decimal import Decimal
 from importlib.resources import files
+from uuid import UUID
 
 import asyncpg
 
@@ -19,6 +22,27 @@ async def _codecs(conn: asyncpg.Connection) -> None:
 async def connect(url: str, max_size: int = 10) -> asyncpg.Pool:
     """A pool that reads and writes jsonb as Python values."""
     return await asyncpg.create_pool(url, min_size=1, max_size=max_size, init=_codecs)
+
+
+def _plain(value: object) -> object:
+    match value:
+        case UUID():
+            return str(value)
+        case datetime():
+            return value.isoformat()
+        case Decimal():
+            return float(value)
+    return value
+
+
+def plain(row: asyncpg.Record, *leave_out: str) -> dict:
+    """A row as plain JSON types: ids as strings, times as ISO text, money as numbers."""
+    return {key: _plain(value) for key, value in row.items() if key not in leave_out}
+
+
+def clean(text: str) -> str:
+    """The text without the few characters that Postgres cannot hold."""
+    return text.replace("\0", "").encode("utf-8", "replace").decode()
 
 
 async def migrate(url: str) -> list[str]:
