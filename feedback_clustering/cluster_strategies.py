@@ -142,7 +142,9 @@ class ClusterFusion:
 
     async def induce(self, texts: list[str], embeddings: np.ndarray) -> list[Theme]:
         size = self.sample_size or induction_sample_size(len(texts), self.k)
-        sample = [texts[i] for i in sample_exemplars(embeddings, size, seed=self.seed)]
+        # In a thread, as k-means can take seconds and the event loop may serve others.
+        picks = await asyncio.to_thread(sample_exemplars, embeddings, size, seed=self.seed)
+        sample = [texts[i] for i in picks]
         return parse_themes(
             await self.llm(induce_prompt(sample, self.k, domain=self.domain, steer=self.steer), ThemesSchema), self.k
         )
@@ -205,7 +207,9 @@ class ClioClusterer:
         await _emit(on_stage, Stage.EMBEDDING)
         embeddings = np.asarray(await gather_capped(texts, self.embed, self.concurrency), dtype=np.float64)
         await _emit(on_stage, Stage.INDUCING)
-        centroids, labels = kmeans2(embeddings, min(self.k, len(texts)), minit="++", seed=self.seed)
+        centroids, labels = await asyncio.to_thread(
+            kmeans2, embeddings, min(self.k, len(texts)), minit="++", seed=self.seed
+        )
         theme_by_cluster = await self._name_clusters(texts, embeddings, centroids, labels)
         await _emit(on_stage, Stage.ASSIGNING)
         assignments = assign_by_centroid(embeddings, centroids, theme_by_cluster)
