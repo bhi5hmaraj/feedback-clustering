@@ -11,7 +11,7 @@ With `hierarchy_k` of 2 or more, either strategy rolls its themes up into that m
 
 ## Use
 
-The library does no I/O of its own. You pass the reads, the embeddings and the LLM calls as async functions:
+You pass the reads, the embeddings and the LLM calls as async functions. The pipeline does no I/O of its own:
 
 ```python
 from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem, run_clustering
@@ -50,7 +50,7 @@ result = await run_clustering(ClusterConfig(k=12, domain="user feedback"), fetch
 print(llm.calls, llm.cost_usd)
 ```
 
-It uses your Claude Code login, or `ANTHROPIC_API_KEY`. It makes one call for each item, plus one to propose the themes. The model gets no tools, because the texts come from strangers. The Agent SDK has no embeddings, so you still pass `embed`.
+It uses your Claude Code login, or `ANTHROPIC_API_KEY`. It makes one call for each item, plus one to propose the themes. The model gets no tools, because the texts come from strangers. The Agent SDK has no embeddings: pass your own `embed`, or [MiniLM](#choose-the-embeddings).
 
 ### Another provider
 
@@ -64,10 +64,25 @@ class MyLlm(LlmProvider):
         ...  # one call; raise LlmError(..., retryable=False) when a retry cannot help
 ```
 
+## Choose the embeddings
+
+`embed` is any async function from a text to a vector. For local embeddings with no API key, install the `minilm` extra:
+
+```python
+from feedback_clustering.minilm import MiniLmEmbedder
+
+result = await run_clustering(config, fetch=fetch, embed=MiniLmEmbedder(), llm=llm)
+```
+
+It runs all-MiniLM-L6-v2 on the CPU. The first use downloads 80 MB into `~/.cache/feedback-clustering`. The model is mostly for English and reads about the first 200 words of a text.
+
+With `induce_assign`, the embeddings only pick the sample that the LLM reads to propose themes. With `kmeans_name`, they decide the groups, so their quality matters more.
+
 ## Test
 
 ```bash
 uv run pytest
+RUN_MODEL_TESTS=1 uv run pytest  # also downloads and runs the real MiniLM
 ```
 
 The code comes from the closed Littlebird PRs #8089 and #8092.

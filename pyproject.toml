@@ -7,9 +7,10 @@ dependencies = ["numpy", "scipy", "pydantic>=2"]
 
 [project.optional-dependencies]
 agent-sdk = ["claude-agent-sdk>=0.2.205"]
+minilm = ["onnxruntime>=1.20", "tokenizers>=0.20,<1"]
 
 [dependency-groups]
-dev = ["pytest", "pytest-asyncio", "claude-agent-sdk>=0.2.205"]
+dev = ["pytest", "pytest-asyncio", "claude-agent-sdk>=0.2.205", "onnxruntime>=1.20", "tokenizers>=0.20,<1"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
