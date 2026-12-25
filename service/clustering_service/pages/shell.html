@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!-- title --> · Feedback themes</title>
+<style>
+/* viewer style */
+#say{padding:8px 16px;border-bottom:1px solid var(--line)}
+#say:empty{display:none}
+#content{flex:1;overflow-y:auto;padding:20px 16px 64px}
+#content>*{max-width:760px}
+#content h3{margin:32px 0 8px;font-size:14px}
+#content h3:first-child{margin-top:0}
+#content>p{margin-bottom:12px}
+#content form{display:grid;gap:14px}
+label.field{display:grid;gap:4px;color:var(--soft)}
+label.check{display:flex;align-items:center;gap:8px;min-height:28px}
+#content :is(input:not([type=checkbox]),select,textarea){width:100%;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
+#content textarea{resize:vertical;field-sizing:content;min-height:58px}
+input[type=checkbox]{min-height:0;width:16px;height:16px;accent-color:var(--accent)}
+fieldset{border:0;margin:0;padding:0}
+legend{padding:0;color:var(--soft)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.main{justify-self:start;background:#5560c8;color:#fff;font-weight:500;padding-inline:14px}
+.main:hover{background:#4a54b8}
+button:disabled{opacity:.55;cursor:default}
+.danger{color:var(--red)}
+.lines{list-style:none;padding:0;border-top:1px solid var(--line)}
+.lines li{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:44px;padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.lines a{color:inherit;font-weight:500;text-decoration:none}
+.lines a:hover{text-decoration:underline}
+#content .lines select{width:auto}
+.once{border:1px solid var(--accent);border-radius:8px;padding:12px;margin:12px 0;overflow-wrap:anywhere}
+.once pre{margin:8px 0}
+.sheet{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(pointer:coarse){#content :is(input:not([type=checkbox]),select,textarea){font-size:16px;min-height:44px}label.check{min-height:44px}}
+</style>
+</head>
+<body>
+<nav id="side" aria-label="Menu">
+  <h1>Feedback themes</h1>
+  <!-- project -->
+  <span class="grow"></span>
+  <!-- account -->
+</nav>
+<main>
+  <div class="bar">
+    <button id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="side">☰</button>
+    <h2 class="cut"><!-- title --></h2>
+  </div>
+  <p id="say" role="status"></p>
+  <div id="content">
+<!-- page -->
+  </div>
+</main>
+</body>
+</html>
