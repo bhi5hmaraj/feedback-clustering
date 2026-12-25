@@ -1,5 +1,6 @@
 """The command line, in processes of its own."""
 
+import asyncio
 import os
 import signal
 import socket
@@ -61,11 +62,15 @@ def test_without_a_database_it_says_what_is_missing():
 
 async def test_the_old_runs_come_in_once(db, tmp_path):
     items = [ClusterItem(0, "good coffee")]
-    result = shape_result(ClusterConfig(), "hash", items, [Theme("Coffee", "")], [Assignment("Coffee", fit=1)])
+    result = shape_result(
+        ClusterConfig(), "hash", items, [Theme("Coffee", "")], [Assignment("Coffee", {"Coffee": 1}, 1)]
+    )
     RunStore(tmp_path).save(ClusterConfig(), items, result, "Old run")
     command = [sys.executable, "-m", "clustering_service", "import-runs", str(tmp_path), "--project", "Old"]
     for _ in range(2):
-        subprocess.run(command, check=True, capture_output=True)
+        process = await asyncio.create_subprocess_exec(*command, stdout=subprocess.PIPE)
+        await process.communicate()
+        assert process.returncode == 0
         assert [tuple(r) for r in await db.fetch("SELECT name, status FROM runs")] == [("Old run", "done")]
 
 
