@@ -1,7 +1,11 @@
+import json
+import sqlite3
+
 import pytest
 from fastapi.testclient import TestClient
 
 from feedback_clustering import web
+from feedback_clustering.notes import NoteStore
 from feedback_clustering.store import RunStore
 from feedback_clustering.web import app_from_env, create_app
 
@@ -87,3 +91,63 @@ def test_the_variables_set_the_login_and_the_folder(store, monkeypatch):
     assert client.get("/docs").status_code == client.get("/openapi.json").status_code == 404
     client.post("/login", data=LOGIN)
     assert client.get("/api/runs/r1").status_code == 200
+
+
+@pytest.fixture
+def noted(store):
+    """Two runs over the same raw texts: r2 split them into points, and r3 has another text with the same id."""
+    points = [{"id": "p1", "text": "a point", "metadata": {"original_id": "1"}}]
+    runs = {
+        "r2": {"items": points, "originals": [{"id": 1, "text": "raw"}, {"id": 2, "text": "raw"}]},
+        "r3": {"items": [{"id": "1", "text": "raw"}, {"id": "2", "text": "other"}]},
+    }
+    for name, run in runs.items():
+        (store.folder / f"{name}.json").write_text(json.dumps({"id": name, "started": "2026"} | run))
+
+    def sign_in():
+        client = browser(create_app(store, **LOGIN, notes=NoteStore(store.folder / "notes.db")))
+        client.post("/login", data=LOGIN)
+        return client
+
+    return sign_in
+
+
+def test_a_note_stays_with_its_raw_text(noted):
+    client = noted()
+    assert client.get("/api/runs/r2").json()["notes"] == {}
+    note = client.put("/api/runs/r2/notes/1", json={"text": "call them <b>é</b>"}).json()
+    assert note["text"] == "call them <b>é</b>"
+    after_a_restart = noted()
+    assert after_a_restart.get("/api/runs/r2").json()["notes"] == {"1": note}
+    assert after_a_restart.get("/api/runs/r3").json()["notes"] == {"1": note}  # not on the other text
+    assert client.put("/api/runs/r2/notes/1", json={"text": " \n", "seen": note["updated"]}).json() is None
+    assert client.get("/api/runs/r3").json()["notes"] == {}
+
+
+def test_a_note_that_changed_in_the_meantime_is_not_lost(noted):
+    client = noted()
+    first = client.put("/api/runs/r2/notes/1", json={"text": "first"}).json()
+    for seen in (None, "2020"):
+        got = client.put("/api/runs/r2/notes/1", json={"text": "second", "seen": seen})
+        assert (got.status_code, got.json()) == (409, first)
+    assert client.get("/api/runs/r2").json()["notes"] == {"1": first}
+    assert client.put("/api/runs/r2/notes/1", json={"text": "2nd", "seen": first["updated"]}).status_code == 200
+
+
+def test_only_a_raw_text_can_have_a_note_and_only_after_sign_in(noted, store):
+    client = noted()
+    for path in ("r2/notes/p1", "r2/notes/9", "none/notes/1"):
+        assert client.put(f"/api/runs/{path}", json={"text": "x"}).status_code == 404
+    assert client.put("/api/runs/r2/notes/1", json={"text": "x" * 10_001}).status_code == 422
+    client.post("/logout")
+    assert client.put("/api/runs/r2/notes/1", json={"text": "x"}).status_code == 401
+    assert noted().get("/api/runs/r2").json()["notes"] == {}
+    off = browser(create_app(store, **LOGIN))
+    off.post("/login", data=LOGIN)
+    assert "notes" not in off.get("/api/runs/r2").json()
+    assert off.put("/api/runs/r2/notes/1", json={"text": "x"}).status_code == 404
+
+
+def test_a_missing_disk_stops_the_server(tmp_path):
+    with pytest.raises(sqlite3.OperationalError):
+        NoteStore(tmp_path / "missing" / "notes.db")

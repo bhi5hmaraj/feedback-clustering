@@ -127,7 +127,7 @@ make_server(store).serve_forever()
 
 ## Put the runs on a server
 
-`feedback_clustering/web.py` is the same page behind a login page, for a server that others can reach. It only reads runs, from the folder `RUNS_DIR`. The `Dockerfile` starts it on `PORT`:
+`feedback_clustering/web.py` is the same page behind a login page, for a server that others can reach. It only reads runs, from the folder `RUNS_DIR`. People who sign in can write a note on each raw text. The notes stay in the SQLite file `NOTES_FILE`, and a new run over the same texts shows them again. The `Dockerfile` starts it on `PORT`:
 
 ```bash
 docker build -t feedback-themes .

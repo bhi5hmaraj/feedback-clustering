@@ -1,8 +1,8 @@
 """The viewer for a public server: the same page and routes as `server.py`, behind a login page.
 
-    APP_USER=me APP_PASSWORD=... RUNS_DIR=/data uvicorn --factory feedback_clustering.web:app_from_env
+    APP_USER=me APP_PASSWORD=... RUNS_DIR=/data NOTES_FILE=/data/notes.db uvicorn --factory feedback_clustering.web:app_from_env
 
-Needs the `web` extra. It only reads runs. Put it behind HTTPS. Run one process: the sessions are in its memory,
+Needs the `web` extra. It only reads runs. People can write notes on the raw entries when `NOTES_FILE` is set. Put it behind HTTPS. Run one process: the sessions are in its memory,
 so a restart signs everyone out.
 """
 
@@ -15,8 +15,10 @@ from importlib.resources import files
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel, Field
 
+from feedback_clustering.notes import Conflict, NoteStore, raw_entries
 from feedback_clustering.server import page
 from feedback_clustering.store import RunStore
 
@@ -28,15 +30,22 @@ _ACCOUNT = "<!-- account -->"
 _SIGN_OUT = '<form method="post" action="/logout"><button>Sign out</button></form>'
 
 
+class NoteIn(BaseModel):
+    text: str = Field(max_length=10_000)
+    seen: str | None = None
+
+
 def app_from_env() -> FastAPI:
+    notes = os.environ.get("NOTES_FILE")
     return create_app(
         RunStore(os.environ.get("RUNS_DIR", "runs")),
         os.environ.get("APP_USER", ""),
         os.environ.get("APP_PASSWORD", ""),
+        NoteStore(notes) if notes else None,
     )
 
 
-def create_app(store: RunStore, user: str, password: str) -> FastAPI:
+def create_app(store: RunStore, user: str, password: str, notes: NoteStore | None = None) -> FastAPI:
     """Without a user, or with a short password, every page is locked."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     sessions: dict[str, float] = {}  # token -> when it ends
@@ -51,6 +60,12 @@ def create_app(store: RunStore, user: str, password: str) -> FastAPI:
     def session(request: Request) -> None:
         if not signed_in(request):
             raise HTTPException(401, "Sign in first.")
+
+    def find(run_id: str) -> dict:
+        try:
+            return store.get(run_id)
+        except KeyError:
+            raise HTTPException(404, "Not found.") from None
 
     def login_page(error: str = "", status: int = 200) -> HTMLResponse:
         html = files("feedback_clustering").joinpath("login.html").read_text(encoding="utf-8")
@@ -116,9 +131,17 @@ def create_app(store: RunStore, user: str, password: str) -> FastAPI:
 
     @app.get("/api/runs/{run_id}", dependencies=[Depends(is_set_up), Depends(session)])
     def run(run_id: str) -> dict:
+        got = find(run_id)
+        return got | {"notes": notes.of(got)} if notes else got
+
+    @app.put("/api/runs/{run_id}/notes/{entry_id}", dependencies=[Depends(is_set_up), Depends(session)])
+    def write_note(run_id: str, entry_id: str, note: NoteIn) -> Response:
+        entry = next((e for e in raw_entries(find(run_id)) if str(e["id"]) == entry_id), None)
+        if notes is None or entry is None:
+            raise HTTPException(404, "Not found.")
         try:
-            return store.get(run_id)
-        except KeyError:
-            raise HTTPException(404, "Not found.") from None
+            return JSONResponse(notes.save(entry, note.text, note.seen))
+        except Conflict as conflict:
+            return JSONResponse(conflict.note, 409)
 
     return app
