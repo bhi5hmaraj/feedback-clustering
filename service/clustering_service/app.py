@@ -37,5 +37,6 @@ def create_app(db: asyncpg.Pool | None = None) -> FastAPI:
 
     app.include_router(api.router)
     app.include_router(web.router)
+    tools.add_exception_handler(http.HTTPException, http.http_error)  # each path with no route ends there
     app.mount("/", tools)
     return app

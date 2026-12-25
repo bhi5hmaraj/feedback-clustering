@@ -19,6 +19,7 @@ from clustering_service.access import COOKIE, Caller, Refused
 log = logging.getLogger(__name__)
 
 STATUS = {"signed_out": 401, "not_found": 404, "forbidden": 403, "invalid": 422, "conflict": 409, "limit": 409}
+MAX_BODY = 21 * 1024 * 1024  # a file of 20 MB, and the form around it. Nothing larger is read, also with no sign-in.
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
@@ -75,6 +76,11 @@ def error(code: str, message: str, status: int, data: object | None = None) -> J
     return JSONResponse({"error": body}, status)
 
 
+async def http_error(_request: Request, e: HTTPException) -> JSONResponse:
+    code = {404: "not_found", 401: "signed_out", 403: "forbidden"}.get(e.status_code, "invalid")
+    return error(code, str(e.detail), e.status_code)
+
+
 def log_error(e: Exception) -> None:
     """Where a bug is, without its message: that can hold a text of a user."""
     log.error("%s\n%s", type(e).__name__, "".join(traceback.format_tb(e.__traceback__)))
@@ -93,15 +99,17 @@ def install(app: FastAPI) -> None:
         what = "; ".join(f"{'.'.join(str(p) for p in x['loc'][1:]) or 'body'}: {x['msg']}" for x in e.errors())
         return error("invalid", what, 422)
 
-    @app.exception_handler(HTTPException)
-    async def http_error(_request: Request, e: HTTPException) -> JSONResponse:
-        code = {404: "not_found", 401: "signed_out", 403: "forbidden"}.get(e.status_code, "invalid")
-        return error(code, str(e.detail), e.status_code)
+    app.add_exception_handler(HTTPException, http_error)
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
+        size, stream = request.headers.get("content-length", "0"), "transfer-encoding" in request.headers
+        too_large = int(size) > MAX_BODY if size.isdigit() else True
         try:
-            response = await call_next(request)
+            if too_large or (stream and request.url.path != "/mcp"):
+                response = error("invalid", "Send at most 20 MB, with the header Content-Length.", 422)
+            else:
+                response = await call_next(request)
         except Exception as e:  # noqa: BLE001
             log_error(e)
             response = error("error", "Something went wrong on the server.", 500)
