@@ -122,6 +122,26 @@ Great coffee and friendly staff,5,Pune
     assert.equal(await me.locator('#panel').isVisible(), true);
   }
 
+  // A run that splits each text into its points.
+  await go(me, 'New run');
+  await me.getByRole('textbox', { name: 'Name' }).fill('Points');
+  await me.getByText('First split each text').click();
+  await me.getByText(/5 texts, about 12 LLM calls/).waitFor();
+  await me.getByRole('button', { name: 'Start the run' }).click();
+  await me.waitForURL(/\/p\/[^/]+\/$/);
+  await me.locator('#list .row').first().waitFor({ timeout: 30_000 });
+  await pick(me, 'Original texts');
+  assert.equal(await me.locator('#list .row').count(), 5);
+  await pick(me, 'All points');
+  await me.locator('#list .row').first().click();
+  await me.getByText('Original text', { exact: true }).waitFor();
+  await me.getByRole('button', { name: 'Close the details' }).click();
+  await me.getByRole('button', { name: 'Run details' }).click();
+  await me.getByText('5 texts gave').waitFor();
+  await look(me, 'points');
+  await me.getByRole('button', { name: 'Delete this run' }).click();
+  await me.getByText('First run ›').waitFor({ state: 'attached' });
+
   // A second person takes an invite, and can only read.
   await go(me, 'Settings');
   await me.getByLabel('Who it is for').fill('Sam');

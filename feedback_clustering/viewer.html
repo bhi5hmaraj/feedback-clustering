@@ -313,6 +313,7 @@ function stepLine(s, i) {
   if (s.stage === 'fetching' && run.items.length) facts.push(`${(run.originals || run.items).length} texts`);
   if (s.stage === 'enriching' && run.originals) facts.push(`${run.originals.length} texts gave ${run.items.length} points`);
   if (s.llm_calls) facts.push(`${s.llm_calls} LLM ${s.llm_calls === 1 ? 'call' : 'calls'}`);
+  if (s.refused) facts.push(`the LLM refused ${s.refused} ${s.refused === 1 ? 'text' : 'texts'}`);
   if (end != null) facts.push(`${(end - s.at_seconds).toFixed(1)} s`);
   else if (run.status === 'running') facts.push('working now');
   return el('li', {}, (STEPS[s.stage] || (() => s.stage))(run) + ' ', el('span', { className: 'soft', textContent: facts.join(' · ') }),
