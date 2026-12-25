@@ -110,7 +110,7 @@ uv run python -m feedback_clustering serve
 
 Add `--split` to split the texts into points first, or `--split apart` for one run each of praise, complaints and requests.
 
-The page shows each theme, every raw text in it, and what happened at each step, with the prompts. Start `serve` first to watch a run while it works. **Download CSV** saves the texts that the theme, the filters and the search show. `export out.html` writes the page and the runs into one file that needs no server. That file holds all the raw texts, and so does the folder `runs`.
+The page lists the texts by theme. Open one for its original text and its properties, or open **Run details** for what happened at each step, with the prompts. `/` searches, `J` and `K` move, and `Esc` closes. Start `serve` first to watch a run while it works. **Download CSV** saves the texts that the theme, the filters and the search show. `export out.html` writes the page and the runs into one file that needs no server. That file holds all the raw texts, and so does the folder `runs`.
 
 From Python, use `RunStore` in place of `run_clustering`. It takes the same ports and gives the same result:
 

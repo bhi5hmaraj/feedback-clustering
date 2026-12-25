@@ -24,7 +24,8 @@ MIN_PASSWORD = 12
 SESSION_SECONDS = 7 * 24 * 3600
 COOKIE = "__Host-session"  # a browser takes this name only with Secure, Path=/ and no Domain
 _ERROR = "<!-- error -->"
-_SIGN_OUT = '<form method="post" action="/logout" style="float:right"><button>Sign out</button></form>'
+_ACCOUNT = "<!-- account -->"
+_SIGN_OUT = '<form method="post" action="/logout"><button>Sign out</button></form>'
 
 
 def app_from_env() -> FastAPI:
@@ -107,7 +108,7 @@ def create_app(store: RunStore, user: str, password: str) -> FastAPI:
     def viewer(request: Request) -> Response:
         if not signed_in(request):
             return RedirectResponse("/login", 303)
-        return HTMLResponse(page().replace("<header>", "<header>" + _SIGN_OUT, 1))
+        return HTMLResponse(page().replace(_ACCOUNT, _SIGN_OUT, 1))
 
     @app.get("/api/runs", dependencies=[Depends(is_set_up), Depends(session)])
     def runs() -> list[dict]:

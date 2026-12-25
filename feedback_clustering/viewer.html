@@ -5,73 +5,146 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Feedback themes</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e9ebf0);--soft:light-dark(#5a6170,#a0a8b8);--line:light-dark(#dcdfe6,#2a303b);--fill:light-dark(#f3f5f8,#181d26);--blue:light-dark(#0b4f8a,#7db8ea);--bar:light-dark(#bcd5ea,#264a6b);--red:light-dark(#c1121f,#ff8a8f)}
+:root{color-scheme:light dark;--side:light-dark(#f5f5f7,#08090a);--bg:light-dark(#fff,#0f1011);--ink:light-dark(#1f2023,#f0f1f3);--soft:light-dark(#62666d,#9297a0);--line:light-dark(#e7e7eb,#232529);--hover:light-dark(#f4f4f6,#17181b);--on:light-dark(#e9e9ee,#232529);--accent:light-dark(#5560c8,#8d98f5);--mark:light-dark(#fff0b8,#4d4212);--red:light-dark(#c1121f,#ff8a8f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
-main,header{max-width:1240px;margin:auto;padding:16px}
-header{padding-bottom:0}
-h1{font-size:28px;line-height:1.15;margin:0 0 4px}
-h2{font-size:20px;line-height:1.25;margin:0 0 4px}
-p{margin:0}
-.soft{color:var(--soft);font-size:14px}
+body{margin:0;-webkit-tap-highlight-color:transparent;height:100dvh;display:grid;grid-template-columns:256px minmax(0,1fr) auto;background:var(--side);color:var(--ink);font:13px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3,p,ol,ul,dl,dd{margin:0}
+h1,h2,h3{font-size:13px;font-weight:600}
+button,input{font:inherit;color:inherit;background:none;border:0;border-radius:6px;min-height:28px;padding:4px 8px}
+button{cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-align:left}
+button:hover{background:var(--hover)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.soft{color:var(--soft)}
 .error{color:var(--red)}
-select,input,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:8px 10px;max-width:100%}
-button{cursor:pointer}
-:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-#runs{width:100%;max-width:640px;margin:12px 0;font-weight:600}
-details{border-block:1px solid var(--line);margin-top:12px}
-summary{cursor:pointer;padding:10px 0;color:var(--blue)}
-#what ol{margin:0 0 12px;padding-left:22px}
-#what li{margin-bottom:8px}
-#what details,.item details{border:0;margin:0}
-.item summary{padding:6px 0;font-size:14px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--fill);padding:12px;border-radius:6px;font-size:13px;max-height:420px;overflow-y:auto;margin:4px 0 8px}
-main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;align-items:start}
-#themes{display:grid;gap:2px}
-.theme{position:relative;display:flex;justify-content:space-between;gap:12px;text-align:left;border:0;border-radius:6px;background:var(--fill);overflow:hidden;width:100%}
-.theme i{position:absolute;inset:0 auto 0 0;background:var(--bar)}
-.theme span{position:relative}
-.theme[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:-2px;font-weight:600}
-#filters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-#search{flex:1 1 220px}
-#filters select{flex:0 1 180px}
-.item{border-top:1px solid var(--line);padding:14px 0 6px;overflow-wrap:anywhere}
-.item .soft{margin-top:4px}
-.item ul{margin:8px 0;padding-left:20px}
-.item details p{margin-bottom:8px;max-width:75ch}
-@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
+.grow{flex:1}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.outline{border:1px solid var(--line)}
+kbd{font:inherit;font-size:11px;color:var(--soft);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--c,var(--soft))}
+.ring{flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--c,var(--soft));padding:2px;background:conic-gradient(var(--c,var(--soft)) var(--fit,0%),transparent 0) content-box}
+
+#side{display:flex;flex-direction:column;overflow-y:auto;padding:10px 8px}
+#side h1{padding:6px 8px 10px}
+#side h2{color:var(--soft);font-size:12px;font-weight:500;padding:12px 8px 4px}
+#side li{list-style:none}
+#side ul{padding:0}
+#side ul button{width:100%;margin-bottom:1px}
+#side ul button:hover{background:var(--on)}
+#side [aria-current=true]{background:var(--on);font-weight:500}
+#side small{font-size:12px;color:var(--soft);font-weight:400;font-variant-numeric:tabular-nums}
+
+main{display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:8px;margin:8px 8px 8px 0;overflow:hidden;container-type:inline-size}
+.bar{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--line)}
+.bar h2{flex:0 1 auto}
+#menu{display:none}
+#status:empty,#about:empty{display:none}
+#status,#about{padding:8px 16px;border-bottom:1px solid var(--line)}
+#about{color:var(--soft)}
+#filters{display:contents}
+#search{flex:0 1 220px;border:1px solid var(--line)}
+#search::placeholder{color:var(--soft);opacity:1}
+.chip{border:1px solid var(--line);min-height:26px;padding:2px 8px;gap:5px}
+#list{flex:1;overflow-y:auto;scroll-padding:40px 0}
+.group{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;min-height:34px;padding:4px 16px;background:var(--side);border-bottom:1px solid var(--line)}
+.row{display:flex;gap:12px;width:100%;min-height:40px;padding:6px 16px;border-radius:0;border-bottom:1px solid var(--line)}
+.row[aria-current=true]{background:var(--on)}
+.pill{flex:none;font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:99px;padding:0 8px;white-space:nowrap}
+.row time{flex:none;font-size:12px;color:var(--soft);width:84px;text-align:right;white-space:nowrap}
+@container(max-width:820px){.pill~.pill{display:none}}
+#empty{padding:64px 16px;text-align:center;color:var(--soft)}
+
+#panel{width:min(420px,36vw);display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:8px;margin:8px 8px 8px 0;overflow:hidden}
+#body{flex:1;overflow-y:auto;padding:20px;overflow-wrap:anywhere}
+#body h3{color:var(--soft);font-size:12px;font-weight:500;margin:24px 0 6px}
+#body .main{font-size:16px;line-height:1.5;font-weight:500;white-space:pre-line}
+#body .long{font-size:14px;line-height:1.6;font-weight:400}
+#body .quote{border-left:2px solid var(--line);padding-left:12px;white-space:pre-line}
+mark{background:var(--mark);color:inherit;border-radius:2px}
+dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px 12px}
+dt{color:var(--soft)}
+#body ol,#body ul{padding-left:18px}
+#body li{margin-bottom:8px}
+#body li::marker{color:var(--soft)}
+summary{cursor:pointer;padding:6px 0;color:var(--soft)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--hover);border:1px solid var(--line);padding:10px;border-radius:6px;font-size:12px;max-height:420px;overflow-y:auto;margin:4px 0 8px}
+
+#choices{position:fixed;margin:0;inset:auto;width:248px;max-height:min(360px,60vh);overflow-y:auto;padding:4px;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0/.18)}
+#choices button{width:100%}
+#choices button:focus{background:var(--hover);outline:0}
+#choices p{padding:4px 8px;color:var(--soft);font-size:12px}
+
+@media(max-width:1100px){#panel{position:fixed;inset:0 0 0 auto;width:min(460px,100%);margin:0;border-width:0 0 0 1px;border-radius:0;z-index:3}}
+@media(max-width:800px){
+  body{grid-template-columns:minmax(0,1fr)}
+  main{margin:0;border:0;border-radius:0}
+  #menu{display:inline-flex}
+  #side{position:fixed;inset:0 auto 0 0;width:min(300px,86vw);background:var(--side);border-right:1px solid var(--line);z-index:3;visibility:hidden;translate:-100%}
+  #side.open{visibility:visible;translate:0;box-shadow:0 0 0 100vmax rgb(0 0 0/.4)}
+  .bar{padding-inline:8px;flex-wrap:wrap}
+  #title{flex:1 1 calc(100% - 112px)}
+  #search{flex:1 1 140px}
+  .row{align-items:flex-start;padding-block:12px}
+  .row .ring{margin-top:3px}
+  .row .cut{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+  .row .pill,.row time,#keys,#crumb{display:none}
+}
+@media(pointer:coarse){button,input{min-height:44px}#search{font-size:16px}.chip{min-height:36px}}
+@media(prefers-reduced-motion:no-preference){#side{transition:translate .15s,visibility .15s}}
 </style>
 </head>
 <body>
-<header>
+<nav id="side" aria-label="Runs and themes">
   <h1>Feedback themes</h1>
-  <label class="soft" for="runs">Run</label><br>
-  <select id="runs"></select>
+  <h2>Runs</h2>
+  <ul id="runs"></ul>
+  <h2 id="themes-title" hidden>Themes</h2>
+  <ul id="themes"></ul>
+  <span class="grow"></span>
+  <!-- account -->
+</nav>
+<main>
+  <div class="bar">
+    <button id="menu" type="button" aria-label="Runs and themes" aria-expanded="false" aria-controls="side">☰</button>
+    <span id="crumb" class="soft cut"></span>
+    <h2 id="title" class="cut"></h2>
+    <span id="shown" class="soft" role="status"></span>
+    <span class="grow"></span>
+    <button id="how" type="button">Run details</button>
+    <button id="csv" type="button" class="outline">Download CSV</button>
+  </div>
   <p id="status" role="status"></p>
-  <details id="what"><summary>What happened in this run</summary><ol id="steps"></ol><details><summary>All settings</summary><pre id="settings"></pre></details></details>
-</header>
-<main hidden>
-  <nav id="themes" aria-label="Themes"></nav>
-  <section>
-    <h2 id="title" tabindex="-1"></h2>
-    <p id="about"></p>
-    <div id="filters"></div>
-    <p class="soft"><span id="shown"></span> <button id="csv" type="button">Download CSV</button></p>
-    <div id="items"></div>
-    <button id="more">Show more</button>
-  </section>
+  <p id="about"></p>
+  <div class="bar" id="tools">
+    <input id="search" type="search" placeholder="Search…" aria-label="Search the texts" aria-keyshortcuts="/">
+    <span id="filters"></span>
+    <button id="filter" type="button" popovertarget="choices">+ Filter</button>
+    <span class="grow"></span>
+    <span id="keys" class="soft"><kbd>/</kbd> search <kbd>J</kbd> <kbd>K</kbd> move <kbd>Esc</kbd> close</span>
+  </div>
+  <div id="list"></div>
 </main>
+<aside id="panel" aria-label="Details" hidden>
+  <div class="bar">
+    <h2 id="panel-title" class="soft"></h2>
+    <span class="grow"></span>
+    <button id="prev" type="button" aria-label="Previous">↑</button>
+    <button id="next" type="button" aria-label="Next">↓</button>
+    <button id="close" type="button" aria-label="Close the details">✕</button>
+  </div>
+  <div id="body" tabindex="-1"></div>
+</aside>
+<div id="choices" popover aria-label="Filter"></div>
 <script id="data" type="application/json">null</script>
 <script>
 {
-const PAGE = 50;
+const PAGE = 100;
 const $ = id => document.getElementById(id);
 // Every text on this page comes from strangers, so it only ever goes in as text, never as HTML.
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const saved = JSON.parse($('data').textContent);  // set in an exported file; null on a server
-const ask = async path => { const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.json(); };
+const ask = async path => { const r = await fetch(path); if (r.status === 401) location.reload(); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.json(); };
 const api = saved ? { runs: async () => saved, get: async id => saved.find(r => r.id === id) }
                   : { runs: () => ask('api/runs'), get: id => ask('api/runs/' + id) };
 
@@ -84,75 +157,58 @@ const STEPS = {
   reclustering_other: () => 'Looked for more themes inside OTHER.',
   persisting: () => 'Saved the result.',
 };
+const COLORS = ['#5e6ad2', '#d9730d', '#0f9d76', '#d44c79', '#2f80d0', '#a07b00', '#9b51e0', '#e0524d'];
 const ORIGINALS = Symbol('originals');  // the view of the texts from before the split
-let run, theme, items, originals, limit, timer, filters = {};
+// panel: null, 'run', or the place of an item in `found`
+let runs = [], runId, run, theme, items, originals, found = [], drawn = 0, panel = null, timer, filters = {};
 
 const noun = (r = run) => r.split || r.originals || r.steps.some(s => s.stage === 'enriching') ? 'points' : 'texts';
+const themes = () => run.results ? run.results.themes : [];
+const nice = key => key.replaceAll('_', ' ');
+const color = label => { const i = themes().findIndex(t => t.label === label); return i < 0 || label === 'OTHER' ? 'var(--soft)' : COLORS[i % COLORS.length]; };
+const colored = (e, label) => { e.style.setProperty('--c', color(label)); return e; };
+const day = v => /^\d{4}-\d\d-\d\d/.test(v || '') ? new Date(v.slice(0, 10) + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const viewName = () => theme === ORIGINALS ? 'Original texts' : theme !== null ? theme : run.originals ? 'All points' : 'All texts';
 
-function stepLine(s, i) {
-  const next = run.steps[i + 1], end = next ? next.at_seconds : run.seconds;
-  const facts = [];
-  if (s.stage === 'fetching' && run.items.length) facts.push(`${(run.originals || run.items).length} texts`);
-  if (s.stage === 'enriching' && run.originals) facts.push(`${run.originals.length} texts gave ${run.items.length} points`);
-  if (s.llm_calls) facts.push(`${s.llm_calls} LLM ${s.llm_calls === 1 ? 'call' : 'calls'}`);
-  if (end != null) facts.push(`${(end - s.at_seconds).toFixed(1)} s`);
-  else if (run.status === 'running') facts.push('working now');
-  const li = el('li', {}, (STEPS[s.stage] || (() => s.stage))(run) + ' ', el('span', { className: 'soft', textContent: facts.join(' · ') }));
-  run.examples.filter(e => e.stage === s.stage).forEach(e => li.append(el('details', {},
-    el('summary', { textContent: ['AssignmentSchema', 'PointsSchema'].includes(e.schema) ? 'One example: the prompt and the reply' : 'The prompt and the reply' }),
-    el('pre', { textContent: e.prompt }), el('pre', { textContent: e.reply }))));
-  return li;
+function entry(name, count, on, onclick, label) {
+  const b = el('button', { type: 'button', title: name, onclick: () => { onclick(); menu(false); } },
+    ...(label === undefined ? [] : [colored(el('i', { className: 'dot' }), label)]), el('span', { className: 'grow cut', textContent: name }), el('small', { textContent: count }));
+  b.setAttribute('aria-current', on);
+  return el('li', {}, b);
 }
-
-function showWhat() {
-  const c = run.config, open = [...$('steps').querySelectorAll('details')].map(d => d.open);
-  const lines = run.steps.length ? run.steps.map(stepLine)
-    : [...['fetching', ...(run.originals ? ['enriching'] : []), 'embedding', 'inducing', 'assigning'].map(s => el('li', { textContent: STEPS[s](run) })), el('li', { className: 'soft', textContent: 'This run was saved after it ended, so it has no times and no prompts.' })];
-  $('settings').textContent = JSON.stringify(c, null, 2);
-  $('steps').replaceChildren(...lines);
-  $('steps').querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
-  const seconds = (Date.now() - Date.parse(run.updated)) / 1000, last = run.steps.at(-1);
-  $('status').className = run.status === 'failed' ? 'error' : 'soft';
-  $('status').textContent = run.status === 'done' ? `${run.originals ? `${run.originals.length} texts, ` : ''}${run.summary.n_items} ${noun()} in ${run.summary.n_themes} themes · ${c.strategy === 'kmeans_name' ? 'Clio (k-means, then names)' : 'ClusterFusion (themes, then labels)'} · ${c.model} · ${new Date(run.started).toLocaleString()}`
-    : run.status === 'failed' ? `This run failed. ${run.error}`
-    : seconds > 300 ? 'This run has been silent for more than 5 minutes. It probably stopped.'
-    : `Working: ${last ? last.stage.replaceAll('_', ' ') : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} of ${run.items.length} ${noun()}` : ''}`;
+// Redraws a list, and keeps the focus in its place.
+function fill(list, entries) {
+  const at = [...list.querySelectorAll('button')].indexOf(document.activeElement);
+  list.replaceChildren(...entries);
+  if (at >= 0) list.querySelectorAll('button')[at]?.focus();
 }
-
-function themeButton(label, count, name = label) {
-  const b = el('button', { className: 'theme', type: 'button', onclick: () => { theme = label; limit = PAGE; showThemes(); showItems(); $('title').focus({ preventScroll: innerWidth > 800 }); } },
-    el('i'), el('span', { textContent: name }), el('span', { textContent: count }));
-  b.firstChild.style.width = (typeof label !== 'string' ? 0 : 100 * count / Math.max(...run.results.themes.map(t => t.count))) + '%';
-  b.setAttribute('aria-pressed', theme === label);
-  return b;
-}
+const showRuns = () => fill($('runs'), runs.map(r => entry(r.name, r.status === 'done' ? r.summary.n_items : r.status, r.id === runId, () => r.id === runId || open(r.id))));
 function showThemes() {
-  const list = run.results ? run.results.themes : [];
-  $('themes').replaceChildren(themeButton(null, run.items.length, run.originals ? 'All points' : 'All raw texts'),
-    ...(run.originals ? [themeButton(ORIGINALS, run.originals.length, 'Original texts')] : []), ...list.map(t => themeButton(t.label, t.count)));
+  const pick = label => () => { theme = label; panel = null; showThemes(); showItems(); showPanel(); };
+  $('themes-title').hidden = !run.items.length;
+  fill($('themes'), !run.items.length ? [] : [entry(run.originals ? 'All points' : 'All texts', run.items.length, theme === null, pick(null)),
+    ...(run.originals ? [entry('Original texts', run.originals.length, theme === ORIGINALS, pick(ORIGINALS))] : []),
+    ...themes().map(t => entry(t.label, t.count, theme === t.label, pick(t.label), t.label))]);
 }
 
-function buildFilters() {
-  filters = {};
-  const search = el('input', { id: 'search', type: 'search', placeholder: 'Search the texts', oninput: () => { limit = PAGE; showItems(); } });
-  search.setAttribute('aria-label', 'Search the texts');
-  const keys = [...new Set(run.items.flatMap(i => Object.keys(i.metadata)))].filter(k => k !== 'original_id' && k !== 'quote');
-  const selects = keys.flatMap(key => {
-    const values = [...new Set(run.items.map(i => i.metadata[key]).filter(Boolean))].sort();
-    if (values.length < 2 || values.length > 40 || values.some(v => v.length > 40)) return [];
-    const s = el('select', { onchange: () => { filters[key] = s.value; limit = PAGE; showItems(); } }, el('option', { value: '', textContent: `Any ${key.replaceAll('_', ' ')}` }), ...values.map(v => el('option', { value: v, textContent: v })));
-    s.setAttribute('aria-label', key);
-    return [s];
-  });
-  $('filters').replaceChildren(search, ...selects);
+function showStatus() {
+  const last = run.steps.at(-1), silent = Date.now() - Date.parse(run.updated) > 300000;
+  $('status').className = run.status === 'failed' ? 'error' : 'soft';
+  $('status').textContent = run.status === 'done' ? '' : run.status === 'failed' ? `This run failed. ${run.error}`
+    : silent ? 'This run has been silent for more than 5 minutes. It probably stopped.'
+    : `Working: ${last ? nice(last.stage) : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} of ${run.items.length} ${noun()}` : ''}`;
 }
 
 // What the theme, the filters and the search let through. An original matches when it, or one of its points, matches.
 function matches() {
   const words = $('search').value.trim().toLowerCase();
-  return (theme === ORIGINALS ? originals : items).filter(i => (typeof theme !== 'string' || (i.assignment && i.assignment.theme === theme))
-    && Object.entries(filters).every(([k, v]) => !v || [i, ...i.points].some(p => p.metadata[k] === v))
+  const list = (theme === ORIGINALS ? originals : items).filter(i => (typeof theme !== 'string' || (i.assignment && i.assignment.theme === theme))
+    && Object.entries(filters).every(([k, v]) => [i, ...i.points].some(p => p.metadata[k] === v))
     && (!words || [i, ...i.points].some(p => (p.text + ' ' + Object.values(p.metadata).join(' ')).toLowerCase().includes(words))));
+  if (theme !== null) return list;
+  const place = new Map(themes().map((t, i) => [t.label, i]));
+  const at = i => place.get(i.assignment?.theme) ?? place.size;
+  return list.sort((a, b) => at(a) - at(b));  // all points: one group for each theme
 }
 
 function csv(list) {
@@ -163,69 +219,202 @@ function csv(list) {
   return '\ufeff' + [['id', 'text', 'theme', 'fit', 'original_text', ...keys], ...rows].map(r => r.map(cell).join(',')).join('\r\n');
 }
 
-function showItems() {
-  const t = run.results && run.results.themes.find(t => t.label === theme);
-  $('title').textContent = theme === ORIGINALS ? 'Original texts' : theme !== null ? theme : run.originals ? 'All points' : 'All raw texts';
-  $('about').textContent = theme === ORIGINALS ? 'Each text as it was written, with the points taken from it.' : theme === 'OTHER' ? 'Texts that fit none of the themes.' : t ? t.description : '';
-  const found = matches();
-  const what = theme === ORIGINALS ? 'texts' : noun();
-  $('shown').textContent = `${found.length} ${found.length === 1 ? what.slice(0, -1) : what}`;
-  $('items').replaceChildren(...found.slice(0, limit).map(i => {
-    const a = i.assignment, entries = Object.entries(i.metadata).filter(([k, v]) => v && k !== 'original_id');
-    const short = ([k, v]) => v.length <= 40 && k !== 'quote', long = entries.filter(e => !short(e));
-    const facts = entries.filter(short).map(([k, v]) => /^\d/.test(v) ? `${k.replaceAll('_', ' ')} ${v}` : v);  // a bare number says nothing
-    if (a && theme === null) facts.unshift(a.theme);
-    if (a) facts.push(`fit ${Math.round(100 * a.fit)}%`);
-    const raw = { id: i.id, text: i.text, metadata: i.metadata, ...(a && { theme: a.theme, fit: a.fit, scores: a.dist }) };
-    const points = i.points.map(p => el('li', {}, p.text + ' ', el('span', { className: 'soft', textContent: p.assignment ? p.assignment.theme : '' })));
-    if (theme === ORIGINALS && !points.length) facts.push('no point in this run');
-    return el('article', { className: 'item' }, el('p', { textContent: i.text }), el('p', { className: 'soft', textContent: facts.join(' · ') }),
-      ...(points.length ? [el('ul', {}, ...points)] : []),
-      ...(i.original ? [el('details', {}, el('summary', { textContent: 'Original text' }), el('p', { textContent: i.original.text }))] : []),
-      el('details', {}, el('summary', { textContent: 'Raw record' }), ...long.map(([k, v]) => el('p', {}, el('b', { textContent: k.replaceAll('_', ' ') + ': ' }), v)), el('pre', { textContent: JSON.stringify(raw, null, 2) })));
+// The properties that have a short list of values.
+function choices() {
+  return [...new Set(run.items.flatMap(i => Object.keys(i.metadata)))].filter(k => k !== 'original_id' && k !== 'quote').flatMap(key => {
+    const count = new Map();
+    run.items.forEach(i => { const v = i.metadata[key]; if (v) count.set(v, (count.get(v) || 0) + 1); });
+    return count.size < 2 || count.size > 40 || [...count.keys()].some(v => v.length > 40) ? [] : [[key, [...count].sort((a, b) => b[1] - a[1])]];
+  });
+}
+function showChoices(key) {
+  const all = choices(), values = key && all.find(([k]) => k === key)[1];
+  const line = (name, count, onclick) => el('button', { type: 'button', onclick }, el('span', { className: 'grow cut', textContent: name }), el('span', { className: 'soft', textContent: count }));
+  $('choices').replaceChildren(el('p', { textContent: key ? nice(key) : 'Filter by' }), ...(values
+    ? values.map(([v, n]) => line(v, n, () => { filters[key] = v; $('choices').hidePopover(); changed(); }))
+    : all.map(([k]) => line(nice(k), '›', () => showChoices(k)))));
+  if ($('choices').matches(':popover-open')) $('choices').querySelector('button')?.focus();
+}
+function showFilters() {
+  $('filters').replaceChildren(...Object.entries(filters).map(([k, v]) => {
+    const b = el('button', { type: 'button', className: 'chip', onclick: () => { delete filters[k]; changed(); $('filter').focus(); } }, el('span', { className: 'soft', textContent: nice(k) }), v, el('span', { className: 'soft', textContent: '✕' }));
+    b.setAttribute('aria-label', `Remove the filter ${nice(k)}: ${v}`);
+    return b;
   }));
-  $('more').hidden = found.length <= limit;
+  $('filter').hidden = !choices().length;
+}
+const redraw = () => { showFilters(); showItems(); showPanel(); };
+const changed = () => { panel = null; redraw(); };
+
+function group(label) {
+  const t = themes().find(t => t.label === label), n = found.filter(i => i.assignment?.theme === label).length;
+  return el('h3', { className: 'group' }, colored(el('i', { className: 'dot' }), label), el('span', { className: 'cut', textContent: t ? t.label : 'No theme' }), el('span', { className: 'soft', textContent: n }));
+}
+function row(i, at) {
+  const a = i.assignment, ring = colored(el('i', { className: 'ring' }), a?.theme);
+  if (a) { ring.style.setProperty('--fit', 100 * a.fit + '%'); ring.title = `fit ${Math.round(100 * a.fit)}%`; }
+  const pills = shortKeys.filter(k => !filters[k] && i.metadata[k]).slice(0, 3).map(k => el('span', { className: 'pill', textContent: fact(k, i.metadata[k]) }));
+  const b = el('button', { type: 'button', className: 'row', onclick: () => show(at) }, ...(theme === ORIGINALS ? [] : [ring]), el('span', { className: 'grow cut', textContent: i.text }), ...pills, el('time', { textContent: day(i.metadata.date) }));
+  b.dataset.at = at;
+  return b;
+}
+const fact = (k, v) => /^(stars?|rating)$/.test(k) ? `${v} ★` : /^[\d.,]+$/.test(v) ? `${nice(k)} ${v}` : v;  // a bare number says nothing
+let shortKeys = [];
+function draw() {
+  const to = Math.min(found.length, drawn + PAGE), last = i => found[i]?.assignment?.theme;
+  for (; drawn < to; drawn++) {
+    if (theme === null && themes().length && (!drawn || last(drawn) !== last(drawn - 1))) $('list').append(group(last(drawn)));
+    $('list').append(row(found[drawn], drawn));
+  }
+}
+function showItems() {
+  const t = themes().find(t => t.label === theme);
+  $('crumb').textContent = run.name + ' ›';
+  $('title').textContent = viewName();
+  $('about').textContent = theme === ORIGINALS ? 'Each text as it was written, with the points taken from it.' : theme === 'OTHER' ? 'Texts that fit none of the themes.' : t ? t.description : '';
+  // A year next to a full date says nothing new.
+  shortKeys = choices().filter(([k, values]) => values.every(([v]) => v.length <= 22) && !(k === 'year' && run.items.some(i => day(i.metadata.date)))).map(([k]) => k);
+  found = matches(); drawn = 0;
+  $('shown').textContent = found.length;
+  $('shown').setAttribute('aria-label', `${found.length} ${theme === ORIGINALS ? 'texts' : noun()}`);
+  $('list').replaceChildren(); $('list').scrollTop = 0;
+  draw();
+  if (!found.length && run.items.length) $('list').append(el('p', { id: 'empty', textContent: 'Nothing matches the search and the filters.' }));
 }
 
-const runLabel = r => r.name + (r.status === 'done' ? ` (${r.summary.n_items} ${noun(r)})` : ` (${r.status})`);
+function stepLine(s, i) {
+  const next = run.steps[i + 1], end = next ? next.at_seconds : run.seconds, facts = [];
+  if (s.stage === 'fetching' && run.items.length) facts.push(`${(run.originals || run.items).length} texts`);
+  if (s.stage === 'enriching' && run.originals) facts.push(`${run.originals.length} texts gave ${run.items.length} points`);
+  if (s.llm_calls) facts.push(`${s.llm_calls} LLM ${s.llm_calls === 1 ? 'call' : 'calls'}`);
+  if (end != null) facts.push(`${(end - s.at_seconds).toFixed(1)} s`);
+  else if (run.status === 'running') facts.push('working now');
+  return el('li', {}, (STEPS[s.stage] || (() => s.stage))(run) + ' ', el('span', { className: 'soft', textContent: facts.join(' · ') }),
+    ...run.examples.filter(e => e.stage === s.stage).map(e => el('details', {},
+      el('summary', { textContent: ['AssignmentSchema', 'PointsSchema'].includes(e.schema) ? 'One example: the prompt and the reply' : 'The prompt and the reply' }),
+      el('pre', { textContent: e.prompt }), el('pre', { textContent: e.reply }))));
+}
+const table = pairs => el('dl', {}, ...pairs.filter(([, v]) => v !== '' && v != null).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, v)]));
+function runBody() {
+  const c = run.config;
+  return [el('p', { className: 'main', textContent: run.name }), el('h3', { textContent: 'Properties' }),
+    table([['Status', run.status], ['Original texts', run.originals && String(run.originals.length)], [noun() === 'points' ? 'Points' : 'Texts', String(run.items.length)], ['Themes', run.summary && String(run.summary.n_themes)],
+      ['Method', c.strategy === 'kmeans_name' ? 'Clio (k-means, then names)' : 'ClusterFusion (themes, then labels)'], ['Model', c.model], ['Started', new Date(run.started).toLocaleString()]]),
+    el('h3', { textContent: 'What happened' }),
+    run.steps.length ? el('ol', {}, ...run.steps.map(stepLine)) : el('ol', {}, ...['fetching', ...(run.originals ? ['enriching'] : []), 'embedding', 'inducing', 'assigning'].map(s => el('li', { textContent: STEPS[s](run) }))),
+    ...(run.steps.length ? [] : [el('p', { className: 'soft', textContent: 'This run was saved after it ended, so it has no times and no prompts.' })]),
+    el('details', {}, el('summary', { textContent: 'All settings' }), el('pre', { textContent: JSON.stringify(c, null, 2) }))];
+}
+// The original text, with the words that the point quotes marked.
+function quoted(text, quote) {
+  const at = quote ? text.indexOf(quote) : -1;
+  return el('p', { className: 'quote' }, ...(at < 0 ? [text] : [text.slice(0, at), el('mark', { textContent: quote }), text.slice(at + quote.length)]));
+}
+function itemBody(i) {
+  const a = i.assignment, themeLine = p => el('span', {}, colored(el('i', { className: 'dot', style: 'display:inline-block;margin-right:8px' }), p.theme), p.theme);
+  const raw = { id: i.id, text: i.text, metadata: i.metadata, ...(a && { theme: a.theme, fit: a.fit, scores: a.dist }) };
+  const facts = Object.entries(i.metadata).filter(([k]) => k !== 'original_id' && !(k === 'quote' && i.original));
+  return [el('p', { className: i.text.length > 200 ? 'main long' : 'main', textContent: i.text }),
+    ...(i.original ? [el('h3', { textContent: 'Original text' }), quoted(i.original.text, i.metadata.quote)] : []),
+    ...(theme === ORIGINALS ? [el('h3', { textContent: 'Points' }), i.points.length ? el('ul', {}, ...i.points.map(p => el('li', {}, p.text, ...(p.assignment ? [el('br'), themeLine(p.assignment)] : [])))) : el('p', { className: 'soft', textContent: 'No point in this run.' })] : []),
+    el('h3', { textContent: 'Properties' }),
+    table([...(a ? [['Theme', themeLine(a)], ['Fit', `${Math.round(100 * a.fit)}%`]] : []), ...facts.map(([k, v]) => [nice(k), (k === 'date' && day(v)) || String(v)])]),
+    el('details', { style: 'margin-top:16px' }, el('summary', { textContent: 'Raw record' }), el('pre', { textContent: JSON.stringify(raw, null, 2) }))];
+}
+function showPanel() {
+  const isItem = typeof panel === 'number';
+  $('panel').hidden = panel === null;
+  $('how').setAttribute('aria-expanded', panel === 'run');
+  $('list').querySelector('[aria-current]')?.removeAttribute('aria-current');
+  if (panel === null) return;
+  $('prev').hidden = $('next').hidden = !isItem;
+  $('prev').disabled = panel === 0; $('next').disabled = panel === found.length - 1;
+  $('panel-title').textContent = isItem ? `${panel + 1} of ${found.length}` : 'Run details';
+  const opened = [...$('body').querySelectorAll('details')].map(d => d.open);
+  $('body').replaceChildren(...(isItem ? itemBody(found[panel]) : runBody()));
+  if (!isItem) $('body').querySelectorAll('details').forEach((d, i) => { d.open = !!opened[i]; });  // a live run redraws
+  if (isItem) $('list').querySelector(`[data-at="${panel}"]`).setAttribute('aria-current', true);
+}
+function show(at) {
+  if (at < 0 || at >= found.length) return;
+  while (drawn <= at) draw();
+  panel = at; showPanel(); $('body').scrollTop = 0;
+  const b = $('list').querySelector(`[data-at="${at}"]`);
+  b.scrollIntoView({ block: 'nearest' });
+  // Where the panel covers the list, the focus goes into the panel.
+  if (matchMedia('(max-width:1100px)').matches) { if (!$('panel').contains(document.activeElement)) $('body').focus(); } else b.focus({ preventScroll: true });
+}
+function close() {
+  const at = panel;
+  panel = null; showPanel();
+  (typeof at === 'number' ? $('list').querySelector(`[data-at="${at}"]`) : $('how'))?.focus();
+}
+function menu(on) { $('side').classList.toggle('open', on); $('menu').setAttribute('aria-expanded', on); if (on) $('side').querySelector('button').focus(); }
 
 async function open(id, again) {
-  clearTimeout(timer);
+  clearTimeout(timer); runId = id;
+  if (!again) showRuns();
   try {
     const got = await api.get(id);
-    if (id !== $('runs').value) return;  // another run was picked while this one loaded
+    if (id !== runId) return;  // another run was picked while this one loaded
     const fresh = !again || !run || run.items.length !== got.items.length || !run.originals !== !got.originals || run.status !== got.status;
     run = got;
-    $('runs').selectedOptions[0].textContent = runLabel(run);
-    showWhat();
+    runs = runs.map(r => r.id === id ? run : r);
+    showStatus();
     if (fresh) {
       const by = new Map((run.results ? run.results.assignments : []).map(a => [a.item_id, a]));
       originals = (run.originals || []).map(o => ({ ...o, points: [] }));
       const from = new Map(originals.map(o => [String(o.id), o]));
       items = run.items.map(i => ({ ...i, points: [], original: from.get(i.metadata.original_id), assignment: by.get(i.id) }));
       items.forEach(i => { if (i.original) i.original.points.push(i); });
-      theme = null; limit = PAGE;
-      document.querySelector('main').hidden = !items.length;
-      buildFilters(); showThemes(); showItems();
-    }
+      theme = null; filters = {}; $('search').value = '';
+      if (panel !== 'run') panel = null;
+      $('tools').hidden = $('csv').hidden = !items.length;
+      showRuns(); showThemes(); redraw();
+    } else if (panel === 'run') showPanel();
     if (run.status === 'running') timer = setTimeout(() => open(id, true), 2000);
   } catch (e) { $('status').className = 'error'; $('status').textContent = `Could not read this run. ${e.message}`; }
 }
 
 async function start() {
   try {
-    const runs = await api.runs();
-    $('runs').replaceChildren(...runs.map(r => el('option', { value: r.id, textContent: runLabel(r) })));
+    runs = await api.runs();
+    $('how').hidden = $('csv').hidden = $('tools').hidden = !runs.length;
     if (runs.length) open(runs[0].id); else $('status').textContent = 'No runs yet. Make one with: python -m feedback_clustering run <file>';
   } catch (e) { $('status').className = 'error'; $('status').textContent = `Could not read the runs. ${e.message}`; }
 }
-$('runs').onchange = () => { document.querySelector('main').hidden = true; open($('runs').value); };
+$('search').oninput = changed;
+$('how').onclick = () => { panel = panel === 'run' ? null : 'run'; showPanel(); if (panel) $('body').focus(); };
+$('close').onclick = close;
+$('prev').onclick = () => show(panel - 1);
+$('next').onclick = () => show(panel + 1);
+$('menu').onclick = () => menu(true);
+$('list').onscroll = () => { const l = $('list'); if (l.scrollTop + l.clientHeight > l.scrollHeight - 600) draw(); };
+$('choices').addEventListener('toggle', e => { if (e.newState === 'open') $('choices').querySelector('button')?.focus(); });
+$('choices').addEventListener('beforetoggle', e => { if (e.newState !== 'open') return; showChoices(); const at = $('filter').getBoundingClientRect(); $('choices').style.top = at.bottom + 4 + 'px'; $('choices').style.left = Math.max(8, Math.min(at.left, innerWidth - 256)) + 'px'; });
 $('csv').onclick = () => {
-  const a = el('a', { href: URL.createObjectURL(new Blob([csv(matches())], { type: 'text/csv' })), download: `${run.name} ${$('title').textContent}`.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 100) + '.csv' });
+  const a = el('a', { href: URL.createObjectURL(new Blob([csv(matches())], { type: 'text/csv' })), download: `${run.name} ${viewName()}`.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 100) + '.csv' });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
-$('more').onclick = () => { limit += PAGE; showItems(); };
+document.addEventListener('click', e => { if ($('side').classList.contains('open') && !$('side').contains(e.target) && e.target !== $('menu')) menu(false); });
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !run) return;
+  const menuOpen = $('choices').matches(':popover-open');
+  if (menuOpen) {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...$('choices').querySelectorAll('button')];
+    if (step) { e.preventDefault(); all.at((all.indexOf(document.activeElement) + step) % all.length)?.focus(); }
+    return;
+  }
+  if (e.key === 'Escape') {
+    if ($('side').classList.contains('open')) { menu(false); $('menu').focus(); } else if (panel !== null) close(); else if (e.target === $('search')) $('search').blur();
+    return;
+  }
+  if (e.target === $('search')) return;
+  const step = { j: 1, k: -1 }[e.key.toLowerCase()];
+  if (step) show(typeof panel === 'number' ? panel + step : Number(document.activeElement?.dataset.at ?? -1) + (document.activeElement?.dataset.at ? step : 1));
+  else if (e.key === '/') { e.preventDefault(); $('search').focus(); }
+});
 start();
 }
 </script>
