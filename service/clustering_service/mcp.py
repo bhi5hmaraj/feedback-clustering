@@ -2,24 +2,27 @@
 
 from __future__ import annotations
 
+import functools
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Literal
 from uuid import UUID
 
 import asyncpg
 from fastmcp import FastMCP
-from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import ToolError, ValidationError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware
-from fastmcp.tools.tool import ToolResult
-from pydantic import BaseModel, Field, ValidationError
+from fastmcp.tools import ToolResult
+from pydantic import BaseModel, Field
+from pydantic import ValidationError as PydanticError
 
 from clustering_service import access
 from clustering_service.access import Caller, Refused
 from clustering_service.core import datasets, events, items, projects, runs, themes
 from clustering_service.core.runs import RunConfig
+from clustering_service.http import log_error
 
 MAX_ANSWER = 60_000  # characters
 
@@ -59,16 +62,32 @@ class Keys(TokenVerifier):
 
 
 class SafeErrors(Middleware):
-    """An error says the rule and never the input, which can hold a text of a user."""
+    """An error in the arguments says the rule and never the input, which can hold a text of a user."""
 
     async def on_call_tool(self, context, call_next):
         try:
             return await call_next(context)
+        except ValidationError as e:
+            cause = e.__cause__
+            rules = cause.errors() if isinstance(cause, PydanticError) else []
+            what = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in rules)
+            raise ToolError(f"invalid: {what or 'wrong arguments'}") from None
+
+
+def _safe[**P, R](action: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+    """Any other error goes out, and into the log, without the values in its message."""
+
+    @functools.wraps(action)
+    async def safe(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return await action(*args, **kwargs)
         except Refused as e:
             raise ToolError(f"{e.code}: {e.message}") from None
-        except ValidationError as e:
-            what = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
-            raise ToolError(f"invalid: {what}") from None
+        except Exception as e:  # noqa: BLE001
+            log_error(e)
+            raise ToolError("Something went wrong on the server.") from None
+
+    return safe
 
 
 def _caller() -> Caller:
@@ -110,10 +129,13 @@ def _from(name: str, rows: list[dict], cursor: int) -> ToolResult:
 def build(db: Callable[[], asyncpg.Pool]) -> FastMCP:
     """A new server. `db` gives the pool, which is there only after the app has started."""
     mcp = FastMCP("feedback-themes", instructions=_INSTRUCTIONS, auth=Keys(db), middleware=[SafeErrors()])
-    reads = mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False}, output_schema=None)
-    writes = mcp.tool(
-        annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}, output_schema=None
-    )
+
+    def reads(action):
+        return mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False}, output_schema=None)(_safe(action))
+
+    def writes(action):
+        hints = {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
+        return mcp.tool(annotations=hints, output_schema=None)(_safe(action))
 
     def project() -> UUID:
         return _caller().key_project

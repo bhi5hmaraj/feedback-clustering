@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> None:
 
     p = commands.add_parser("serve", help="migrate, then the web app, REST, MCP and a worker in one process")
     p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8080)))
+    p.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
     p.add_argument("--no-worker", action="store_true", help="another process runs the worker")
     p.set_defaults(do=serve)
 

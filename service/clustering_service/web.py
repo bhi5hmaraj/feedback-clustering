@@ -9,12 +9,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
+from feedback_clustering.server import page as viewer_page
 
 from clustering_service import access
 from clustering_service.access import COOKIE, SESSION_DAYS, Refused
 from clustering_service.core import projects
 from clustering_service.http import Database, check_origin, find_caller
-from feedback_clustering.server import page as viewer_page
 
 router = APIRouter()
 

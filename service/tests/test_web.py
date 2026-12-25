@@ -1,12 +1,11 @@
 import re
 
 import pytest
+from conftest import ADMIN, ORIGIN, PASSWORD
 
 from clustering_service import access, web
 from clustering_service.access import COOKIE
 from clustering_service.core import projects
-
-from conftest import ADMIN, ORIGIN, PASSWORD  # noqa: I001
 
 HERE = {"Origin": ORIGIN}
 LOGIN = {"user": ADMIN["name"], "password": ADMIN["password"]}
@@ -121,3 +120,14 @@ async def test_an_invite_asks_a_visitor_with_no_session_to_sign_in(client, invit
 def test_the_pages_put_no_text_in_as_html():
     for name in ("app.js", "home.html", "data.html", "new.html", "settings.html"):
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", web._pages(name))
+
+
+async def test_a_bug_shows_no_message_in_the_answer_or_in_the_log(client, world, signed_in, monkeypatch, caplog):
+    async def broken(*_args):
+        raise RuntimeError("a text of a user")
+
+    monkeypatch.setattr(web.projects, "get_project", broken)
+    got = await client.get(f"/p/{world.project}/data", headers=await signed_in("owner"))
+    assert (got.status_code, got.headers["x-frame-options"]) == (500, "DENY")
+    assert "a text" not in got.text + caplog.text
+    assert "RuntimeError" in caplog.text and "web.py" in caplog.text

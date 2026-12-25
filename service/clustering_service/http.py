@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import traceback
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -13,6 +15,8 @@ from starlette.exceptions import HTTPException
 
 from clustering_service import access
 from clustering_service.access import COOKIE, Caller, Refused
+
+log = logging.getLogger(__name__)
 
 STATUS = {"signed_out": 401, "not_found": 404, "forbidden": 403, "invalid": 422, "conflict": 409, "limit": 409}
 HEADERS = {
@@ -71,6 +75,11 @@ def error(code: str, message: str, status: int, data: object | None = None) -> J
     return JSONResponse({"error": body}, status)
 
 
+def log_error(e: Exception) -> None:
+    """Where a bug is, without its message: that can hold a text of a user."""
+    log.error("%s\n%s", type(e).__name__, "".join(traceback.format_tb(e.__traceback__)))
+
+
 def install(app: FastAPI) -> None:
     """The errors as {"error": {"code", "message"}}, and the security headers on every answer."""
 
@@ -91,6 +100,10 @@ def install(app: FastAPI) -> None:
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as e:  # noqa: BLE001
+            log_error(e)
+            response = error("error", "Something went wrong on the server.", 500)
         response.headers.update(HEADERS)
         return response

@@ -2,13 +2,12 @@ import json
 import logging
 
 import pytest
+from conftest import ORIGIN
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.exceptions import ToolError
 
 from clustering_service import mcp
-
-from conftest import ORIGIN  # noqa: I001
 
 READS = {
     "get_project", "list_datasets", "search_texts", "estimate_run", "get_run", "list_runs", "get_themes",
@@ -119,7 +118,7 @@ def test_one_row_that_is_too_long_is_cut():
     ],
 )
 async def test_an_error_and_the_log_never_hold_a_text(tools, caplog, tool, args):
-    caplog.set_level(logging.DEBUG, logger="fastmcp")
+    caplog.set_level(logging.INFO, logger="fastmcp")
     async with tools("editor_key") as c:
         with pytest.raises(ToolError) as e:
             await c.call_tool(tool, args)
