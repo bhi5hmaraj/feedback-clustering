@@ -27,7 +27,7 @@ async def create_dataset(
 
 
 async def list_datasets(db: Db, who: Caller, project_id: UUID) -> list[dict]:
-    """[{id, project_id, name, texts, runs, metadata_keys: [name], created_at}], `runs`: the runs that a delete takes"""
+    """[{id, project_id, name, items, runs, metadata_keys: [name], created_at}]. `runs`: how many go with it"""
     raise NotImplementedError
 
 
