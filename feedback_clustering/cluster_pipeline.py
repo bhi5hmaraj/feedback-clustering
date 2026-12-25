@@ -199,21 +199,22 @@ def shape_result(
         rows.append(row)
         members.setdefault(a.label, []).append(row)
 
-    theme_defs = [{"label": t.label, "description": t.description} for t in themes] + [
-        {"label": OTHER, "description": ""}
-    ]
+    # One row for each label: the model can give the same one twice, or OTHER.
+    descriptions: dict[str, str] = {}
+    for t in [*(t for t in themes if t.label != OTHER), Theme(OTHER, "")]:
+        descriptions.setdefault(t.label, t.description)
     total = len(rows)
     nodes = [
         {
-            "label": t["label"],
-            "description": t["description"],
+            "label": label,
+            "description": description,
             "count": len(group),
             "pct": round(100 * len(group) / total) if total else 0,
             "fit": round(sum(m["fit"] for m in group) / len(group), 2),
             "metadata_mix": _metadata_mix(group, config.rollup_key),
         }
-        for t in theme_defs
-        if (group := members.get(t["label"], []))
+        for label, description in descriptions.items()
+        if (group := members.get(label, []))
     ]
     nodes.sort(key=lambda n: n["count"], reverse=True)
     return ClusterResult(
