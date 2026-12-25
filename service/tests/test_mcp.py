@@ -2,9 +2,6 @@ import json
 import logging
 
 import pytest
-from conftest import ORIGIN
-from fastmcp import Client
-from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.exceptions import ToolError
 
 from clustering_service import mcp
@@ -26,7 +23,7 @@ def data(got) -> dict:
 
 async def test_the_tools_say_which_ones_only_read(tools):
     async with tools("viewer_key") as c:
-        hints = {t.name: t.annotations.readOnlyHint for t in await c.list_tools()}
+        hints = {t.name: t.annotations.read_only_hint for t in await c.list_tools()}
     assert hints == dict.fromkeys(READS, True) | dict.fromkeys(WRITES, False)
 
 
@@ -137,19 +134,3 @@ async def test_a_bug_does_not_show_its_message(tools, world, monkeypatch, caplog
             await c.call_tool("list_runs")
     assert SECRET not in str(e.value)
     assert SECRET not in caplog.text
-
-
-@pytest.fixture
-def tools(app, world):
-    """`async with tools("editor_key") as client`: an MCP client with that key, over HTTP into the app."""
-    import httpx
-
-    def factory(headers=None, timeout=None, auth=None, **_):
-        return httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN, headers=headers, auth=auth)
-
-    def make(name: str) -> Client:
-        return Client(
-            StreamableHttpTransport(f"{ORIGIN}/mcp", headers=world.headers[name], httpx_client_factory=factory)
-        )
-
-    return make

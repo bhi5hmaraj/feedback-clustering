@@ -17,7 +17,7 @@ def ask(world, who="editor", **more):
     return runs.start_run(world.db, world.callers[who], world.project, **given)
 
 
-async def refused(code, action, words=""):
+async def refused(code, action, words=None):
     with pytest.raises(Refused, match=words) as e:
         await action
     assert e.value.code == code

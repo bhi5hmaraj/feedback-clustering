@@ -11,6 +11,8 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
 
 from clustering_service import access
 from clustering_service.access import COOKIE, Caller, password_mark, token_hash
@@ -196,5 +198,20 @@ def signed_in(world):
             token_hash(token), user, password_mark(world.callers[name].is_admin, None),
         )  # fmt: skip
         return {"Cookie": f"{COOKIE}={token}", "Origin": ORIGIN}
+
+    return make
+
+
+@pytest.fixture
+def tools(app, world):
+    """`async with tools("editor_key") as client`: an MCP client with that key, over HTTP into the app."""
+
+    def factory(headers=None, timeout=None, auth=None, **_):
+        return httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN, headers=headers, auth=auth)
+
+    def make(name: str) -> Client:
+        return Client(
+            StreamableHttpTransport(f"{ORIGIN}/mcp", headers=world.headers[name], httpx_client_factory=factory)
+        )
 
     return make
