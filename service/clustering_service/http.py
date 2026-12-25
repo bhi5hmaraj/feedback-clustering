@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 
 STATUS = {"signed_out": 401, "not_found": 404, "forbidden": 403, "invalid": 422, "conflict": 409, "limit": 409}
 MAX_BODY = 21 * 1024 * 1024  # a file of 20 MB, and the form around it. Nothing larger is read, also with no sign-in.
+OUT_OF_RANGE = "One of the values is not possible, such as a number that is too large."
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
@@ -92,6 +93,10 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(Refused)
     async def refused(_request: Request, e: Refused) -> JSONResponse:
         return error(e.code, e.message, STATUS[e.code], e.data)
+
+    @app.exception_handler(asyncpg.DataError)
+    async def out_of_range(_request: Request, _e: asyncpg.DataError) -> JSONResponse:
+        return error("invalid", OUT_OF_RANGE, 422)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, e: RequestValidationError) -> JSONResponse:

@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import json
@@ -39,9 +40,11 @@ async def test_the_same_key_gives_the_same_run(world):
     dataset, _ = await world.texts(["a"])
     first = await ask(world, datasets=[dataset], idempotency_key="k")
     assert await ask(world, "editor_key", datasets=[dataset], idempotency_key="k", name="other") == first
+    both = await asyncio.gather(*(ask(world, datasets=[dataset], idempotency_key="now") for _ in range(4)))
+    assert len({r["id"] for r in both}) == 1
     assert (await ask(world, datasets=[dataset], idempotency_key="k2"))["id"] != first["id"]
     assert (await ask(world, datasets=[dataset]))["id"] != (await ask(world, datasets=[dataset]))["id"]
-    assert await world.db.fetchval("SELECT count(*) FROM events") == 4
+    assert await world.db.fetchval("SELECT count(*) FROM events") == 5
 
 
 @pytest.mark.parametrize(

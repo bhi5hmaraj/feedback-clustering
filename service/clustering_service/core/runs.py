@@ -136,22 +136,22 @@ async def start_run(
         raise Refused("invalid", why)
     checked = _check(config)
     limit_usd = dollars(limit_usd)
-    rows = await _pick(db, project_id, datasets, filter)
-    if not name.strip():
-        name = await db.fetchval(
-            "SELECT string_agg(name, ', ' ORDER BY name) FROM datasets WHERE id = ANY($1)", datasets
-        )
-    run_id = await db.fetchval(
-        "INSERT INTO runs (project_id, name, config, item_ids, limit_usd, idempotency_key, created_by, created_by_key)"
-        " VALUES ($1, $2, $3, $4, $5::float8::numeric, $6, $7, $8)"
-        " ON CONFLICT (project_id, idempotency_key) DO NOTHING RETURNING id",
-        project_id, one_line(name[:MAX_NAME], "the name of the run", MAX_NAME), checked.model_dump(), [r["id"] for r in rows], limit_usd, idempotency_key,
-        who.user_id, who.key_id,
-    )  # fmt: skip
-    if run_id is None:  # the same key at the same time
-        run_id = await db.fetchval(same, project_id, idempotency_key)
-    else:
-        await add_event(db, who, project_id, "run_started", run_id=run_id, texts=len(rows))
+    async with db.acquire() as conn, conn.transaction():
+        # delete_dataset() takes the same lock, so that no run starts on texts that go away.
+        await conn.execute("SELECT 1 FROM projects WHERE id = $1 FOR NO KEY UPDATE", project_id)
+        run_id = await conn.fetchval(same, project_id, idempotency_key)  # another call can have made it just now
+        if run_id is None:
+            rows = await _pick(conn, project_id, datasets, filter)
+            if not name.strip():
+                names = "SELECT string_agg(name, ', ' ORDER BY name) FROM datasets WHERE id = ANY($1)"
+                name = (await conn.fetchval(names, datasets))[:MAX_NAME]
+            run_id = await conn.fetchval(
+                "INSERT INTO runs (project_id, name, config, item_ids, limit_usd, idempotency_key, created_by,"
+                " created_by_key) VALUES ($1, $2, $3, $4, $5::float8::numeric, $6, $7, $8) RETURNING id",
+                project_id, one_line(name, "the name of the run", MAX_NAME), checked.model_dump(),
+                [r["id"] for r in rows], limit_usd, idempotency_key, who.user_id, who.key_id,
+            )  # fmt: skip
+            await add_event(conn, who, project_id, "run_started", run_id=run_id, texts=len(rows))
     return await get_run(db, who, run_id)
 
 

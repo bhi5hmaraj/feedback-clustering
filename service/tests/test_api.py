@@ -26,10 +26,10 @@ async def test_from_a_file_to_an_export(call, client, world):
     assert (await call("GET", f"{here}/datasets"))[1] == []
     data = {"text_column": "text", "id_column": "code"}
     _, dataset = await call("POST", f"{here}/datasets", files=file, data=data)
-    assert (dataset["name"], dataset["texts"], dataset["skipped"]) == ("reviews.csv", 2, 1)
+    assert (dataset["name"], dataset["items"], dataset["skipped"]) == ("reviews.csv", 2, 1)
     more = {"texts": [{"text": "Again", "id": "2"}, {"text": "New", "metadata": {"city": "Goa"}}]}
     assert (await call("POST", f"/datasets/{dataset['id']}/texts", json=more))[1] == {"added": 1, "skipped": 1}
-    assert (await call("GET", f"/datasets/{dataset['id']}"))[1]["texts"] == 3
+    assert (await call("GET", f"/datasets/{dataset['id']}"))[1]["items"] == 3
 
     query = {"meta.city": "Goa", "dataset": dataset["id"], "has_note": "false", "limit": 1}
     _, page = await call("GET", f"{here}/items", params=query)
@@ -133,6 +133,12 @@ async def test_a_body_that_is_too_large_is_not_read(client, world, monkeypatch):
         yield b"x"
 
     assert (await client.post(path, content=parts())).status_code == 422
+
+
+async def test_a_number_that_is_too_large_is_refused(call, world):
+    for method, path in (("GET", f"/projects/{world.project}/items?cursor={10**30}"), ("PUT", f"/items/{10**30}/note")):
+        status, got = await call(method, path, json={"text": "x"})
+        assert (status, got["error"]["code"], "10000" in str(got)) == (422, "invalid", False)
 
 
 async def test_an_unknown_path_is_a_json_error(client):

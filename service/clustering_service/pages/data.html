@@ -24,12 +24,12 @@ async function load() {
   const [p, datasets] = await Promise.all([api('GET', here), api('GET', `${here}/datasets`)]);
   canEdit = p.role !== 'viewer';
   $('add').hidden = !canEdit;
-  lines($('datasets'), datasets.map(d => el('li', {}, el('strong', { className: 'grow', textContent: d.name }), el('span', { className: 'soft', textContent: `${count(d.texts, 'text')} · ${day(d.created_at)}` }),
+  lines($('datasets'), datasets.map(d => el('li', {}, el('strong', { className: 'grow', textContent: d.name }), el('span', { className: 'soft', textContent: `${count(d.items, 'text')} · ${day(d.created_at)}` }),
     ...(canEdit ? [button('Delete', () => remove(d.id), 'outline danger')] : []))), canEdit ? 'No texts yet. Add a file below.' : 'No texts yet.');
 }
 async function remove(id) {
   const d = await api('GET', `datasets/${id}`);  // the runs of now, not of when the page opened
-  if (!confirm(`Delete "${d.name}"? Its ${count(d.texts, 'text')}, their notes and ${count(d.runs, 'run')} go with it. You cannot undo this.`)) return;
+  if (!confirm(`Delete "${d.name}"? Its ${count(d.items, 'text')}, their notes and ${count(d.runs, 'run')} go with it. You cannot undo this.`)) return;
   const gone = await api('DELETE', `datasets/${id}`);
   await load();
   say(`Deleted "${d.name}" and ${count(gone.runs, 'run')}.`);
@@ -57,7 +57,7 @@ onSubmit($('upload'), async () => {
   const d = await api('POST', `${here}/datasets`, body);
   $('upload').reset(); $('seen').hidden = true;
   await load();
-  say(`Saved ${count(d.texts, 'text')}${d.skipped ? `, and left out ${count(d.skipped, 'row')} with no text` : ''}.`);
+  say(`Saved ${count(d.items, 'text')}${d.skipped ? `, and left out ${count(d.skipped, 'row')} with no text` : ''}.`);
 });
 run(null, load);
 </script>

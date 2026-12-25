@@ -76,7 +76,7 @@ run(null, async () => {
   spent = `This month the project spent ${dollars(p.spent_this_month_usd)} of ${dollars(p.monthly_limit_usd)}.`;
   $('off').hidden = !me.runs_off; $('off').textContent = me.runs_off ?? '';
   form.querySelector('.main').disabled = !!me.runs_off;
-  $('datasets').replaceChildren(...(sets.length ? sets.map(d => el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'dataset', value: d.id, checked: sets.length === 1 }), `${d.name} · ${count(d.texts, 'text')}`))
+  $('datasets').replaceChildren(...(sets.length ? sets.map(d => el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'dataset', value: d.id, checked: sets.length === 1 }), `${d.name} · ${count(d.items, 'text')}`))
     : [el('a', { href: 'data', textContent: 'Add your texts first.' })]));
   for (const id of ['model', 'assign_model']) options($(id), me.models.map(m => [m, m]));
   $('domain').value = p.domain;

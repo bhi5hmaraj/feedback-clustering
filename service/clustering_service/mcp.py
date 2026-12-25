@@ -22,7 +22,7 @@ from clustering_service import access
 from clustering_service.access import Caller, Refused
 from clustering_service.core import datasets, events, items, projects, runs, themes
 from clustering_service.core.runs import RunConfig
-from clustering_service.http import log_error
+from clustering_service.http import OUT_OF_RANGE, log_error
 
 MAX_ANSWER = 60_000  # characters
 
@@ -83,6 +83,8 @@ def _safe[**P, R](action: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]
             return await action(*args, **kwargs)
         except Refused as e:
             raise ToolError(f"{e.code}: {e.message}") from None
+        except asyncpg.DataError:
+            raise ToolError(f"invalid: {OUT_OF_RANGE}") from None
         except Exception as e:  # noqa: BLE001
             log_error(e)
             raise ToolError("Something went wrong on the server.") from None
