@@ -78,6 +78,30 @@ It runs all-MiniLM-L6-v2 on the CPU. The first use downloads 80 MB into `~/.cach
 
 With `induce_assign`, the embeddings only pick the sample that the LLM reads to propose themes. With `kmeans_name`, they decide the groups, so their quality matters more.
 
+## See a run in the browser
+
+This clusters a `.csv`, `.json` or `.jsonl` file with Claude and MiniLM, and saves the run in the folder `runs`:
+
+```bash
+uv run --extra agent-sdk --extra minilm python -m feedback_clustering run reviews.csv --text comment --k 12 --domain "app reviews"
+uv run python -m feedback_clustering serve
+```
+
+The page shows each theme, every raw text in it, and what happened at each step, with the prompts. Start `serve` first to watch a run while it works. `export out.html` writes the page and the runs into one file that needs no server. That file holds all the raw texts, and so does the folder `runs`.
+
+From Python, use `RunStore` in place of `run_clustering`. It takes the same ports and gives the same result:
+
+```python
+from feedback_clustering.server import make_server
+from feedback_clustering.store import RunStore
+
+store = RunStore("runs")
+result = await store.run(config, name="App reviews", fetch=fetch, embed=embed, llm=llm)
+store.runs()       # every run, newest first
+store.get(run_id)  # one run: settings, raw texts, steps, prompts, themes
+make_server(store).serve_forever()
+```
+
 ## Test
 
 ```bash

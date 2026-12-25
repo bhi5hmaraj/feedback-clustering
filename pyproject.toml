@@ -12,6 +12,9 @@ minilm = ["onnxruntime>=1.20", "tokenizers>=0.20,<1"]
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio", "claude-agent-sdk>=0.2.205", "onnxruntime>=1.20", "tokenizers>=0.20,<1"]
 
+[tool.setuptools.package-data]
+feedback_clustering = ["viewer.html"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 pythonpath = ["."]
