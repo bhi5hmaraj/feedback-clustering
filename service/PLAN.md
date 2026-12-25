@@ -56,7 +56,8 @@ and returns plain JSON types (ids as strings, times as ISO text).
    the admin is no member is `not_found`.
 3. **People** join with an invite link: one person, 7 days, made and revoked by an owner. The link opens a page where a new
    person picks a name and a password (12 characters or more), and a person with an account signs in or joins at once.
-   An invite never lowers a role. Passwords use `hashlib.scrypt` with a salt. Sessions are in Postgres, 30 days, as the
+   An invite never lowers a role. When an owner leaves or loses the role, the keys and the open invites that they made
+   end too. Passwords use `hashlib.scrypt` with a salt. Sessions are in Postgres, 30 days, as the
    SHA-256 of the token. `password_mark` ties a session to the password, so a new password ends the old sessions.
    After 10 wrong passwords for one name in 15 minutes, that name waits.
 4. **Project keys** are `fck_` and 43 random characters, shown once, stored as SHA-256. A key is a viewer or an editor of

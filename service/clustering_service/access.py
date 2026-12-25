@@ -222,7 +222,9 @@ async def list_members(db: Db, who: Caller, project_id: UUID) -> list[dict]:
     return [plain(r) for r in rows]
 
 
-async def _member_to_change(db: asyncpg.Connection, project_id: UUID, user_id: UUID, role: Role | None) -> dict:
+async def _member_to_change(
+    db: asyncpg.Connection, who: Caller, project_id: UUID, user_id: UUID, role: Role | None
+) -> dict:
     """The member who gets another role, or None to leave. The last owner stays. Needs a transaction."""
     # The lock keeps two owners from leaving at the same time.
     await db.execute("SELECT 1 FROM projects WHERE id = $1 FOR UPDATE", project_id)
@@ -233,14 +235,30 @@ async def _member_to_change(db: asyncpg.Connection, project_id: UUID, user_id: U
         others = "SELECT 1 FROM project_members WHERE project_id = $1 AND role = 'owner' AND user_id <> $2"
         if not await db.fetchval(others, project_id, user_id):
             raise Refused("conflict", "A project needs an owner. Make another person an owner first.")
+        await _end_access_from(db, who, project_id, user_id)
     return plain(member)
+
+
+async def _end_access_from(db: asyncpg.Connection, who: Caller, project_id: UUID, user_id: UUID) -> None:
+    """End the keys and the open invites of a person who is no longer an owner: they would be a way back in."""
+    for row in await db.fetch(
+        "UPDATE api_keys SET revoked_at = now() WHERE project_id = $1 AND created_by = $2 AND revoked_at IS NULL"
+        " RETURNING name",
+        project_id, user_id,
+    ):  # fmt: skip
+        await add_event(db, who, project_id, "key_revoked", name=row["name"])
+    for row in await db.fetch(
+        f"DELETE FROM project_invites WHERE project_id = $1 AND invited_by = $2 AND {_OPEN} RETURNING role",
+        project_id, user_id,
+    ):  # fmt: skip
+        await add_event(db, who, project_id, "invite_revoked", role=row["role"])
 
 
 async def set_role(db: Db, who: Caller, project_id: UUID, user_id: UUID, *, role: Role) -> dict:
     async with db.acquire() as conn, conn.transaction():
         await allow(conn, who, project_id, "owner")
         _check_role(role, RANK)
-        member = await _member_to_change(conn, project_id, user_id, role)
+        member = await _member_to_change(conn, who, project_id, user_id, role)
         await conn.execute(
             "UPDATE project_members SET role = $3 WHERE project_id = $1 AND user_id = $2", project_id, user_id, role
         )
@@ -252,7 +270,7 @@ async def remove_member(db: Db, who: Caller, project_id: UUID, user_id: UUID) ->
     """An owner removes anyone. Each person can leave."""
     async with db.acquire() as conn, conn.transaction():
         await allow(conn, who, project_id, "viewer" if who.user_id == user_id else "owner")
-        member = await _member_to_change(conn, project_id, user_id, None)
+        member = await _member_to_change(conn, who, project_id, user_id, None)
         await conn.execute("DELETE FROM project_members WHERE project_id = $1 AND user_id = $2", project_id, user_id)
         await add_event(conn, who, project_id, "member_removed", name=member["name"])
     return {"removed": str(user_id)}

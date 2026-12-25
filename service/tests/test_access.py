@@ -171,6 +171,28 @@ async def test_a_person_can_leave_and_only_an_owner_removes_others(world):
     await refused("not_found", access.set_role(world.db, owner, world.project, uuid4(), role="viewer"))
 
 
+@pytest.mark.parametrize("how", ["removed", "demoted"])
+async def test_the_keys_and_invites_of_a_former_owner_stop(world, how):
+    owner, editor = world.callers["owner"], world.callers["editor"]
+    await access.set_role(world.db, owner, world.project, editor.user_id, role="owner")
+    made = [
+        (
+            (await access.create_key(world.db, who, world.project, name="agent", role="editor"))["key"],
+            (await access.create_invite(world.db, who, world.project, role="owner"))["token"],
+        )
+        for who in (owner, editor)
+    ]
+    if how == "removed":
+        await access.remove_member(world.db, owner, world.project, editor.user_id)
+    else:
+        await access.set_role(world.db, owner, world.project, editor.user_id, role="viewer")
+    (key, invite_of_owner), (old_key, old_invite) = made
+    assert await access.key_caller(world.db, old_key) is None
+    await refused("not_found", access.read_invite(world.db, old_invite))
+    assert await access.key_caller(world.db, key)
+    assert await access.read_invite(world.db, invite_of_owner)
+
+
 # Keys.
 
 

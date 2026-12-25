@@ -57,7 +57,7 @@ async function load() {
     role.onchange = () => run(role, async () => { try { await api('PATCH', path, { role: role.value }); } finally { await load(); } });
     return el('li', {}, el('span', { className: 'grow', textContent: mine ? `${m.name} (you)` : m.name }), owns ? role : el('span', { className: 'soft', textContent: m.role }),
       ...(mine ? [button('Leave', async () => { if (!confirm(`Leave "${p.name}"?`)) return; await api('DELETE', path); location.href = '/'; }, 'outline danger')]
-        : owns ? [button('Remove', async () => { if (!confirm(`Remove ${m.name} from "${p.name}"?`)) return; await api('DELETE', path); await load(); }, 'outline danger')] : []));
+        : owns ? [button('Remove', async () => { if (!confirm(`Remove ${m.name} from "${p.name}"? The keys and open invites that they made stop working.`)) return; await api('DELETE', path); await load(); }, 'outline danger')] : []));
   }), '');
   if (!owns) return;
   const [invites, keys] = await Promise.all([api('GET', `${here}/invites`), api('GET', `${here}/keys`)]);
