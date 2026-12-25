@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem
+from feedback_clustering.enrich import KINDS, PointSplitter
 from feedback_clustering.server import make_server, page
 from feedback_clustering.store import RunStore
 
@@ -45,9 +46,17 @@ def run(args: argparse.Namespace) -> None:
     async def fetch(_selector: dict) -> list[ClusterItem]:
         return items
 
-    result = asyncio.run(RunStore(args.runs).run(config, name=args.name, fetch=fetch, embed=MiniLmEmbedder(), llm=llm))
-    for theme in result.themes:
-        print(f"{theme['count']:5}  {theme['label']}")
+    async def runs() -> None:
+        embed, splitter = MiniLmEmbedder(), PointSplitter(domain=args.domain, concurrency=llm.max_concurrency)
+        for kind in KINDS if args.split == "apart" else [None]:
+            enrich = splitter.only(kind) if kind else splitter if args.split else None
+            name = " · ".join(filter(None, [args.name or args.file.name, kind]))
+            result = await RunStore(args.runs).run(config, name=name, fetch=fetch, embed=embed, llm=llm, enrich=enrich)
+            print(name)
+            for theme in result.themes:
+                print(f"{theme['count']:5}  {theme['label']}")
+
+    asyncio.run(runs())
     print(f"{llm.calls} LLM calls, about ${llm.cost_usd:.2f} at API prices")
 
 
@@ -83,6 +92,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--k", type=int, default=12, help="number of themes")
     p.add_argument("--strategy", choices=["induce_assign", "kmeans_name"], default="induce_assign")
     p.add_argument("--steer", help="what the themes should be about")
+    p.add_argument(
+        "--split", nargs="?", const="together", choices=["together", "apart"],
+        help="first split each text into its separate points; 'apart' makes one run each for praise, complaints and requests",
+    )  # fmt: skip
     p.add_argument("--rollup", help="column to count inside each theme")
     p.add_argument("--model", default="opus")
     p.set_defaults(do=run)

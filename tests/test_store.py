@@ -131,3 +131,25 @@ def test_read_items(tmp_path, name, content):
     assert cli.read_items(tmp_path / name, "comment") == [ClusterItem(0, "Good raft", {"stars": "5"})]
     with pytest.raises(SystemExit, match="no column 'text'"):
         cli.read_items(tmp_path / name, "text")
+
+
+@pytest.mark.parametrize(("split", "names"), [([], ["a.csv"]), (["--split"], ["a.csv"]), (["--split", "apart"], None)])
+def test_the_command_line_makes_one_run_or_one_for_each_kind(tmp_path, monkeypatch, split, names):
+    from feedback_clustering import agent_sdk, minilm
+
+    class Llm:
+        max_concurrency, calls, cost_usd = 2, 0, 0.0
+
+        def __init__(self, model):
+            pass
+
+        async def __call__(self, prompt, schema=None):
+            return '{"points": []}' if schema.__name__ == "PointsSchema" else await llm(prompt, schema)
+
+    monkeypatch.setattr(agent_sdk, "AgentSdkLlm", Llm)
+    monkeypatch.setattr(minilm, "MiniLmEmbedder", lambda: embed)
+    (tmp_path / "a.csv").write_text("text\nadd pdf export\n")
+    cli.main(["run", str(tmp_path / "a.csv"), "--runs", str(tmp_path / "runs"), *split])
+    heads = RunStore(tmp_path / "runs").runs()
+    assert {h["status"] for h in heads} == {"done"}
+    assert sorted(h["name"] for h in heads) == (names or ["a.csv · complaint", "a.csv · praise", "a.csv · request"])

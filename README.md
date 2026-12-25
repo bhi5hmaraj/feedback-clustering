@@ -78,6 +78,27 @@ It runs all-MiniLM-L6-v2 on the CPU. The first use downloads 80 MB into `~/.cach
 
 With `induce_assign`, the embeddings only pick the sample that the LLM reads to propose themes. With `kmeans_name`, they decide the groups, so their quality matters more.
 
+## Split texts into points first
+
+One review often praises one thing and complains about another. `PointSplitter` is an optional step before the embeddings: an LLM splits each text into its separate points, in plain English, with a quote for each. Then the pipeline clusters the points.
+
+```python
+from feedback_clustering.enrich import PointSplitter
+
+splitter = PointSplitter(domain="reviews of trekking companies")
+everything = await run_clustering(config, fetch=fetch, embed=embed, llm=llm, enrich=splitter)
+complaints = await run_clustering(config, fetch=fetch, embed=embed, llm=llm, enrich=splitter.only("complaint"))
+```
+
+- A point keeps the metadata of its text and adds `kind` (praise, complaint or request), `quote` and `original_id`.
+- A point is left out when its quote is not in the text.
+- A text with no point in it stays as it is. With `only`, it is left out.
+- The splitter remembers what it has split, so the second run above makes no new calls to split.
+
+It adds one LLM call for each 8 texts, and then one assign call for each point in place of one for each text. On 160 travel reviews, the five nearest neighbours of a point had its theme 36% of the time, and 23% with the raw reviews.
+
+For your own step, write any `Enricher`: an async callable from items to items, with a `key` for the cache.
+
 ## See a run in the browser
 
 This clusters a `.csv`, `.json` or `.jsonl` file with Claude and MiniLM, and saves the run in the folder `runs`:
@@ -86,6 +107,8 @@ This clusters a `.csv`, `.json` or `.jsonl` file with Claude and MiniLM, and sav
 uv run --extra agent-sdk --extra minilm python -m feedback_clustering run reviews.csv --text comment --k 12 --domain "app reviews"
 uv run python -m feedback_clustering serve
 ```
+
+Add `--split` to split the texts into points first, or `--split apart` for one run each of praise, complaints and requests.
 
 The page shows each theme, every raw text in it, and what happened at each step, with the prompts. Start `serve` first to watch a run while it works. `export out.html` writes the page and the runs into one file that needs no server. That file holds all the raw texts, and so does the folder `runs`.
 

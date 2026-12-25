@@ -18,11 +18,12 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from feedback_clustering.cluster_core import AssignmentSchema
+from feedback_clustering.cluster_core import AssignmentSchema, PointsSchema
 from feedback_clustering.cluster_pipeline import (
     ClusterConfig,
     ClusterItem,
     ClusterResult,
+    Enricher,
     FetchFn,
     run_clustering,
     with_provider_model,
@@ -30,7 +31,7 @@ from feedback_clustering.cluster_pipeline import (
 from feedback_clustering.cluster_strategies import EmbedFn
 from feedback_clustering.llm import LlmFn
 
-_BIG_KEYS = ("items", "results", "examples")  # left out of the list of runs
+_BIG_KEYS = ("items", "originals", "results", "examples")  # left out of the list of runs
 _WRITE_EVERY = 1.0  # seconds between two writes while the LLM calls run
 
 
@@ -52,7 +53,14 @@ class RunStore:
         return json.loads(path.read_text())
 
     async def run(
-        self, config: ClusterConfig, *, fetch: FetchFn, embed: EmbedFn, llm: LlmFn, name: str = ""
+        self,
+        config: ClusterConfig,
+        *,
+        fetch: FetchFn,
+        embed: EmbedFn,
+        llm: LlmFn,
+        enrich: Enricher | None = None,
+        name: str = "",
     ) -> ClusterResult:
         """`run_clustering`, saved step by step. A run that fails is saved with its error."""
         config = with_provider_model(config, llm)  # the recorder below hides the provider
@@ -64,14 +72,20 @@ class RunStore:
             record["items"] = [asdict(item) for item in items]
             return items
 
+        async def recorded_enrich(items: list[ClusterItem], llm: LlmFn) -> list[ClusterItem]:
+            assert enrich is not None
+            made = await enrich(items, llm)
+            record["originals"], record["items"] = record["items"], [asdict(item) for item in made]
+            return made
+
         async def recorded_llm(prompt: str, schema: type[BaseModel] | None = None) -> str:
             nonlocal last_write
             reply = await llm(prompt, schema)
             step = record["steps"][-1]
             step["llm_calls"] += 1
-            # There is one assign call for each text, and its answer is in the results: keep one as an example.
+            # The many calls that split or assign texts have their answers in the results: keep one as an example.
             kind = schema.__name__ if schema else ""
-            if schema is not AssignmentSchema or all(e["schema"] != kind for e in record["examples"]):
+            if schema not in (AssignmentSchema, PointsSchema) or all(e["schema"] != kind for e in record["examples"]):
                 record["examples"].append({"stage": step["stage"], "schema": kind, "prompt": prompt, "reply": reply})
             if time.monotonic() - last_write > _WRITE_EVERY:
                 self._write(record)
@@ -84,9 +98,16 @@ class RunStore:
             )
             self._write(record)
 
+        if enrich is not None:
+            recorded_enrich.key = enrich.key  # type: ignore[attr-defined]
         try:
             result = await run_clustering(
-                config, fetch=recorded_fetch, embed=embed, llm=recorded_llm, on_stage=on_stage
+                config,
+                fetch=recorded_fetch,
+                embed=embed,
+                llm=recorded_llm,
+                enrich=recorded_enrich if enrich else None,  # type: ignore[arg-type]
+                on_stage=on_stage,
             )
         except BaseException as e:  # a cancelled run must not look like one that still works
             record.update(status="failed", error=f"{type(e).__name__}: {e}")

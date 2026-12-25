@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, ValidationError
@@ -56,6 +57,58 @@ class AssignmentSchema(BaseModel):
     """LLM reply schema for assignment — a sparse distribution over labels."""
 
     labels: list[_LabelProb]
+
+
+class PointSchema(BaseModel):
+    """One thing that one text says."""
+
+    text: int  # the number of the text in the prompt
+    kind: Literal["praise", "complaint", "request"]
+    aspect: str
+    point: str
+    quote: str
+
+
+class PointsSchema(BaseModel):
+    """LLM reply schema for the split of a batch of texts into points."""
+
+    points: list[PointSchema]
+
+
+def points_prompt(texts: list[str], *, domain: str = "", max_points: int = 3) -> str:
+    """Prompt asking the LLM to split each text into its separate points."""
+    numbered = json.dumps([{"number": i, "text": t} for i, t in enumerate(texts, 1)], ensure_ascii=False, indent=1)
+    return (
+        f"Below are {domain or 'pieces of feedback'}, as a JSON list. Split each text into its separate points, "
+        f"at most {max_points} for each text, the most important first.\n\n"
+        "For each point give:\n"
+        "- text: the number of the text\n"
+        "- kind: praise, complaint or request, from what the text says\n"
+        "- aspect: the part of the product or service that the point is about, in 1 to 3 plain words. "
+        "Use the same words for the same part\n"
+        "- point: one plain English sentence of 8 to 20 words that makes sense without the text: what happened, "
+        "and to what kind of thing. Translate other languages. Leave out the names of companies, people and places\n"
+        "- quote: 3 to 12 words, copied exactly from the text, that show the point\n\n"
+        'Give no point for a text with no reason in it, such as "good". Do not guess a reason that is not there.\n\n'
+        f"Texts:\n{numbered}\n\n"
+        'Return ONLY JSON: {"points": [{"text": 1, "kind": "complaint", "aspect": "...", "point": "...", "quote": "..."}]}'
+    )
+
+
+def parse_points(raw: str, texts: list[str], max_points: int = 3) -> list[list[PointSchema]]:
+    """The points of each text. A point whose quote is not in its text is made up, so it is left out."""
+    out: list[list[PointSchema]] = [[] for _ in texts]
+    for p in parse_reply(raw, PointsSchema).points:
+        if not 1 <= p.text <= len(texts) or not p.point.strip():
+            continue
+        quote, own = _words(p.quote), out[p.text - 1]
+        if quote and quote in _words(texts[p.text - 1]) and len(own) < max_points:
+            own.append(p)
+    return out
+
+
+def _words(text: str) -> str:
+    return re.sub(r"\W+", " ", text.lower()).strip()
 
 
 def induction_sample_size(n_items: int, k: int) -> int:
