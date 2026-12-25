@@ -12,6 +12,7 @@ import asyncpg
 import httpx
 import pytest
 
+from clustering_service import access
 from clustering_service.access import COOKIE, Caller, password_mark, token_hash
 from clustering_service.app import create_app
 from clustering_service.db import connect, migrate
@@ -44,6 +45,7 @@ def database_url():
 
 @pytest.fixture(autouse=True)
 def env(monkeypatch, database_url):
+    access._wrong.clear()
     for name in ("MODELS", "ANTHROPIC_API_KEY", "RAILWAY_ENVIRONMENT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LLM", "fake")
