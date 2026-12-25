@@ -83,5 +83,8 @@ def test_a_label_that_comes_twice_is_one_theme():
     items = [ClusterItem(1, "a"), ClusterItem(2, "b")]
     given = [Assignment("Export", {}, 1.0), Assignment("OTHER", {}, 1.0)]
     result = shape_result(ClusterConfig(), "h", items, themes, given)
-    assert [(t["label"], t["description"], t["count"]) for t in result.themes] == [("OTHER", "", 1), ("Export", "first", 1)]
+    assert [(t["label"], t["description"], t["count"]) for t in result.themes] == [
+        ("Export", "first", 1),
+        ("OTHER", "", 1),
+    ]
     assert result.summary == {"n_items": 2, "n_themes": 1}
