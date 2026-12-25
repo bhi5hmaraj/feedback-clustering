@@ -79,14 +79,26 @@ class ClusterStrategy(Protocol):
 
 
 async def gather_capped[I, R](items: list[I], fn: Callable[[I], Awaitable[R]], concurrency: int) -> list[R]:
-    """Run `fn` over items concurrently, capped at `concurrency`, order preserved."""
+    """Run `fn` over items concurrently, capped at `concurrency`, order preserved.
+
+    After an error no new item starts. The ones that work finish first, because their calls are paid.
+    """
     sem = asyncio.Semaphore(concurrency)
+    errors: list[Exception] = []
 
-    async def capped(item: I) -> R:
+    async def capped(item: I) -> R | None:
         async with sem:
-            return await fn(item)
+            if not errors:
+                try:
+                    return await fn(item)
+                except Exception as e:  # noqa: BLE001 (raised below)
+                    errors.append(e)
+        return None
 
-    return list(await asyncio.gather(*(capped(item) for item in items)))
+    out = await asyncio.gather(*(capped(item) for item in items))
+    if errors:
+        raise errors[0]
+    return out  # type: ignore[return-value]
 
 
 @dataclass

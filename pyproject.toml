@@ -7,11 +7,15 @@ dependencies = ["numpy", "scipy", "pydantic>=2"]
 
 [project.optional-dependencies]
 agent-sdk = ["claude-agent-sdk>=0.2.205"]
+anthropic = ["anthropic>=2.25"]
 web = ["fastapi>=0.115", "python-multipart>=0.0.18", "uvicorn>=0.30"]
 minilm = ["onnxruntime>=1.20", "tokenizers>=0.20,<1"]
 
 [dependency-groups]
-dev = ["fastapi>=0.115", "httpx", "python-multipart>=0.0.18", "pytest", "pytest-asyncio", "claude-agent-sdk>=0.2.205", "onnxruntime>=1.20", "tokenizers>=0.20,<1"]
+dev = ["fastapi>=0.115", "httpx", "python-multipart>=0.0.18", "pytest", "pytest-asyncio", "anthropic>=2.25", "claude-agent-sdk>=0.2.205", "onnxruntime>=1.20", "tokenizers>=0.20,<1"]
+
+[tool.setuptools.packages.find]
+include = ["feedback_clustering*"]
 
 [tool.setuptools.package-data]
 feedback_clustering = ["*.html"]

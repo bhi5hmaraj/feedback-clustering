@@ -16,12 +16,16 @@ You pass the reads, the embeddings and the LLM calls as async functions. The pip
 ```python
 from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem, run_clustering
 
+
 async def fetch(selector: dict) -> list[ClusterItem]:
     return [ClusterItem(id=i, text=t) for i, t in enumerate(texts)]
 
+
 async def embed(text: str) -> list[float]: ...
 
+
 async def llm(prompt: str, schema) -> str: ...  # the raw reply; JSON for `schema` when it is set
+
 
 result = await run_clustering(
     ClusterConfig(k=12, domain="user feedback", strategy="induce_assign"),
@@ -52,6 +56,18 @@ print(llm.calls, llm.cost_usd)
 
 It uses your Claude Code login, or `ANTHROPIC_API_KEY`. It makes one call for each item, plus one to propose the themes. The model gets no tools, because the texts come from strangers. The Agent SDK has no embeddings: pass your own `embed`, or [MiniLM](#choose-the-embeddings).
 
+### Claude, through the Messages API
+
+Install the `anthropic` extra and set `ANTHROPIC_API_KEY`. The prices are dollars for a million tokens:
+
+```python
+from feedback_clustering.anthropic_api import AnthropicLlm
+
+llm = AnthropicLlm(model="<model id>", input_price=4, output_price=20)
+```
+
+The API holds each reply to its schema. A refusal raises `LlmRefused`. With `PointSplitter(on_refused=...)`, a text that the model refuses has no points, and the run goes on.
+
 ### Another provider
 
 Subclass `LlmProvider` and write `complete`. The base class retries, caps the calls in flight, and checks that each reply fits the schema. The run's cache key takes the provider's `model`.
@@ -59,9 +75,10 @@ Subclass `LlmProvider` and write `complete`. The base class retries, caps the ca
 ```python
 from feedback_clustering.llm import LlmError, LlmProvider
 
+
 class MyLlm(LlmProvider):
-    async def complete(self, prompt, schema) -> str:
-        ...  # one call; raise LlmError(..., retryable=False) when a retry cannot help
+    # One call. Raise LlmError(..., retryable=False) when a retry cannot help.
+    async def complete(self, prompt, schema) -> str: ...
 ```
 
 ## Choose the embeddings
@@ -120,10 +137,12 @@ from feedback_clustering.store import RunStore
 
 store = RunStore("runs")
 result = await store.run(config, name="App reviews", fetch=fetch, embed=embed, llm=llm)
-store.runs()       # every run, newest first
+store.runs()  # every run, newest first
 store.get(run_id)  # one run: settings, raw texts, steps, prompts, themes
 make_server(store).serve_forever()
 ```
+
+`record_run` in the same file takes an async `write(record)`, to save the runs in another place.
 
 ## Put the runs on a server
 

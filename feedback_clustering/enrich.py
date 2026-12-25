@@ -7,13 +7,13 @@ that mean the same sit closer together.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 
 from feedback_clustering.cluster_core import PointSchema, PointsSchema, parse_points, points_prompt
 from feedback_clustering.cluster_pipeline import ClusterItem
 from feedback_clustering.cluster_strategies import DEFAULT_CONCURRENCY, gather_capped
-from feedback_clustering.llm import LlmFn
+from feedback_clustering.llm import LlmFn, LlmRefused
 
 KINDS = ("praise", "complaint", "request")
 
@@ -27,6 +27,8 @@ class PointSplitter:
 
     The splitter remembers the texts that it has split. So praise and complaints can go in
     two runs, with `only`, and the second run makes no new calls to split.
+
+    A batch that the model refuses is split again, one text at a time.
     """
 
     domain: str = ""  # what the texts are, for the prompt
@@ -34,6 +36,8 @@ class PointSplitter:
     batch_size: int = 8
     max_points: int = 3
     concurrency: int = DEFAULT_CONCURRENCY
+    # Gets each text that the model refuses, which then has no points. Without it, a refusal stops the run.
+    on_refused: Callable[[str], None] | None = None
     _done: dict[str, list[PointSchema]] = field(default_factory=dict, repr=False)
 
     @property
@@ -50,7 +54,17 @@ class PointSplitter:
         new = list(dict.fromkeys(item.text for item in items if item.text not in self._done))
 
         async def split(texts: list[str]) -> None:
-            raw = await llm(points_prompt(texts, domain=self.domain, max_points=self.max_points), PointsSchema)
+            try:
+                raw = await llm(points_prompt(texts, domain=self.domain, max_points=self.max_points), PointsSchema)
+            except LlmRefused:
+                if len(texts) > 1:
+                    for text in texts:
+                        await split([text])
+                    return
+                if self.on_refused is None:
+                    raise
+                self.on_refused(texts[0])
+                raw = PointsSchema(points=[]).model_dump_json()
             self._done.update(zip(texts, parse_points(raw, texts, self.max_points)))
 
         await gather_capped(
