@@ -1,4 +1,4 @@
-// The whole way through the web app, in Chromium. test_browser.py starts it:
+// The whole way through the web app, in Chromium. test_main.py starts it:
 //   node browser.cjs URL desktop|phone [folder for pictures]
 const assert = require('node:assert/strict');
 const { chromium, devices } = require('playwright');
