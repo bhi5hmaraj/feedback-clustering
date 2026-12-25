@@ -5,8 +5,11 @@ description = "Group short texts, such as user feedback, into named themes"
 requires-python = ">=3.12"
 dependencies = ["numpy", "scipy", "pydantic>=2"]
 
+[project.optional-dependencies]
+agent-sdk = ["claude-agent-sdk>=0.2.205"]
+
 [dependency-groups]
-dev = ["pytest", "pytest-asyncio"]
+dev = ["pytest", "pytest-asyncio", "claude-agent-sdk>=0.2.205"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

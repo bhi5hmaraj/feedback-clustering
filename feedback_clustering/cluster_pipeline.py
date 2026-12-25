@@ -10,7 +10,7 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from feedback_clustering.cluster_core import OTHER, Assignment, Theme
 from feedback_clustering.cluster_strategies import (
@@ -18,11 +18,11 @@ from feedback_clustering.cluster_strategies import (
     ClusterFusion,
     ClusterStrategy,
     EmbedFn,
-    LlmFn,
     Stage,
     StageFn,
     build_hierarchy,
 )
+from feedback_clustering.llm import LlmFn, LlmProvider
 
 
 @dataclass
@@ -36,7 +36,7 @@ class ClusterItem:
 class ClusterConfig:
     source: str = ""
     domain: str = ""  # prompt framing, supplied by the Source
-    model: str = "gemini-2.5-flash-lite"
+    model: str = "gemini-2.5-flash-lite"  # cache key only; an `LlmProvider` replaces it with its own model
     strategy: str = "induce_assign"  # "induce_assign" (LLM taxonomy) | "kmeans_name" (Clio-style)
     k: int = 20
     steer: str | None = None
@@ -108,6 +108,9 @@ async def run_clustering(
     cache_lookup: CacheLookupFn | None = None,
     on_stage: StageFn | None = None,
 ) -> ClusterResult:
+    if isinstance(llm, LlmProvider):  # the cache key must name the model that answers
+        config = replace(config, model=llm.model)
+
     async def stage(s: Stage) -> None:
         if on_stage is not None:
             await on_stage(s)

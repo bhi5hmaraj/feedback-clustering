@@ -32,7 +32,37 @@ result = await run_clustering(
 result.themes  # [{label, description, count, pct, fit, metadata_mix}, ...]
 ```
 
-`ClusterConfig.model` only goes into the run's cache key. The `llm` function picks the model.
+## Choose the LLM
+
+`llm` is any async function that takes a prompt and a schema and returns the raw reply. With a plain function, `ClusterConfig.model` only goes into the run's cache key, so set it to the model that your function calls.
+
+### Claude, through the Claude Agent SDK
+
+```bash
+uv add "feedback-clustering[agent-sdk] @ git+https://github.com/bhi5hmaraj/feedback-clustering"
+```
+
+```python
+from feedback_clustering.agent_sdk import AgentSdkLlm
+
+llm = AgentSdkLlm(model="opus")
+result = await run_clustering(ClusterConfig(k=12, domain="user feedback"), fetch=fetch, embed=embed, llm=llm)
+print(llm.calls, llm.cost_usd)
+```
+
+It uses your Claude Code login, or `ANTHROPIC_API_KEY`. It makes one call for each item, plus one to propose the themes. The model gets no tools, because the texts come from strangers. The Agent SDK has no embeddings, so you still pass `embed`.
+
+### Another provider
+
+Subclass `LlmProvider` and write `complete`. The base class retries, caps the calls in flight, and checks that each reply fits the schema. The run's cache key takes the provider's `model`.
+
+```python
+from feedback_clustering.llm import LlmError, LlmProvider
+
+class MyLlm(LlmProvider):
+    async def complete(self, prompt, schema) -> str:
+        ...  # one call; raise LlmError(..., retryable=False) when a retry cannot help
+```
 
 ## Test
 
