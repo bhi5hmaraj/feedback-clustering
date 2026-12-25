@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Feedback themes</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f5f7,#08090a);--field:light-dark(#fff,#141517);--ink:light-dark(#1f2023,#f0f1f3);--soft:light-dark(#62666d,#9297a0);--line:light-dark(#8d9099,#5d626b);--accent:light-dark(#5560c8,#5e6ad2);--red:light-dark(#c1121f,#ff8a8f)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif}
+main{width:100%;max-width:328px;padding:20px 20px 12vh}
+h1{font-size:20px;font-weight:600;letter-spacing:-.01em;text-align:center;margin:0 0 24px}
+label{display:block;margin-bottom:12px;color:var(--soft);font-size:13px}
+input,button{font:inherit;font-size:16px;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+button{font-size:14px;margin-top:8px;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500;cursor:pointer}
+button:hover{filter:brightness(1.08)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[role=alert]{color:var(--red);font-size:13px;margin:0 0 12px;text-align:center}
+[role=alert]:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Sign in to Feedback themes</h1>
+  <form method="post" action="/login">
+    <p role="alert"><!-- error --></p>
+    <label>User <input name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button>Sign in</button>
+  </form>
+</main>
+</body>
+</html>

@@ -110,7 +110,7 @@ uv run python -m feedback_clustering serve
 
 Add `--split` to split the texts into points first, or `--split apart` for one run each of praise, complaints and requests.
 
-The page shows each theme, every raw text in it, and what happened at each step, with the prompts. Start `serve` first to watch a run while it works. `export out.html` writes the page and the runs into one file that needs no server. That file holds all the raw texts, and so does the folder `runs`.
+The page lists the texts by theme. Open one for its original text and its properties, or open **Run details** for what happened at each step, with the prompts. `/` searches, `J` and `K` move, and `Esc` closes. Start `serve` first to watch a run while it works. **Download CSV** saves the texts that the theme, the filters and the search show. `export out.html` writes the page and the runs into one file that needs no server. That file holds all the raw texts, and so does the folder `runs`.
 
 From Python, use `RunStore` in place of `run_clustering`. It takes the same ports and gives the same result:
 
@@ -124,6 +124,17 @@ store.runs()       # every run, newest first
 store.get(run_id)  # one run: settings, raw texts, steps, prompts, themes
 make_server(store).serve_forever()
 ```
+
+## Put the runs on a server
+
+`feedback_clustering/web.py` is the same page behind a login page, for a server that others can reach. It only reads runs, from the folder `RUNS_DIR`. People who sign in can write a note on each raw text. The notes stay in the SQLite file `NOTES_FILE`, and a new run over the same texts shows them again. The `Dockerfile` starts it on `PORT`:
+
+```bash
+docker build -t feedback-themes .
+docker run -p 8080:8080 -v "$PWD/runs:/data" -e APP_USER=me -e APP_PASSWORD="12 or more characters" feedback-themes
+```
+
+Without `APP_USER` and `APP_PASSWORD`, every page stays locked. Put HTTPS in front. A login lasts 7 days, or until the server restarts.
 
 ## Test
 
