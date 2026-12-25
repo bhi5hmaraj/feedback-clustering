@@ -125,7 +125,7 @@ async def _fail(db: asyncpg.Pool, run: asyncpg.Record, message: str) -> None:
             run["id"], run["worker"], message,
         )  # fmt: skip
         if got == "UPDATE 1":
-            await add_event(conn, None, run["project_id"], "run.failed", run_id=run["id"])
+            await add_event(conn, None, run["project_id"], "run_failed", run_id=run["id"])
 
 
 async def _cluster(db: asyncpg.Pool, run: asyncpg.Record, stop: asyncio.Event) -> None:
@@ -202,7 +202,7 @@ async def _finish(db: asyncpg.Pool, run: asyncpg.Record, record: dict) -> None:
                 for position, (point, a) in enumerate(zip(points, results["assignments"], strict=True))
             ],
         )  # fmt: skip
-        await add_event(conn, None, run["project_id"], "run.done", run_id=run["id"], **record["summary"])
+        await add_event(conn, None, run["project_id"], "run_done", run_id=run["id"], **record["summary"])
 
 
 def _item_id(point: dict, split: bool) -> int:
@@ -221,7 +221,7 @@ def _saved_embeddings(db: asyncpg.Pool, run: asyncpg.Record) -> EmbedFn:
             await db.execute(
                 "INSERT INTO embeddings (project_id, text_hash, vector) SELECT project_id, $3, $4 FROM runs"
                 + _MINE
-                + " ON CONFLICT DO NOTHING",
+                + " FOR KEY SHARE ON CONFLICT DO NOTHING",
                 run["id"], run["worker"], key, vector,
             )  # fmt: skip
         return np.frombuffer(vector, dtype=np.float32).tolist()

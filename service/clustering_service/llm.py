@@ -8,7 +8,7 @@ import json
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import Protocol
 
@@ -17,6 +17,8 @@ from feedback_clustering.anthropic_api import AnthropicLlm, Reply
 from feedback_clustering.cluster_core import AssignmentSchema, PointsSchema, ThemesSchema, parse_reply
 from feedback_clustering.llm import LlmError, LlmProvider, LlmRefused
 from pydantic import BaseModel
+
+from clustering_service.db import clean
 
 
 @dataclass(frozen=True)
@@ -166,6 +168,7 @@ class RunLlm(LlmProvider):
             reply = await self._saved(key)
             if reply is None:
                 got = await api_for(model).call(prompt, schema)
+                got = replace(got, text=_storable(got.text))
                 await self._save(key, model, got, schema)
                 if not got.refused:
                     return got.text
@@ -212,6 +215,16 @@ class RunLlm(LlmProvider):
                     "INSERT INTO llm_replies (project_id, key, reply) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
                     self.project_id, key, "" if got.refused else got.text,
                 )  # fmt: skip
+
+
+def _storable(reply: str) -> str:
+    """The reply without the characters that Postgres cannot hold, also when JSON writes them as an escape."""
+    if "\\u" in reply:
+        try:
+            reply = json.dumps(json.loads(reply), ensure_ascii=False).replace("\\u0000", "")
+        except ValueError:
+            pass  # not JSON: it does not fit any schema
+    return clean(reply)
 
 
 def _fits(reply: str, schema: type[BaseModel] | None) -> bool:

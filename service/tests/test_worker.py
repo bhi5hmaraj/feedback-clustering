@@ -5,9 +5,13 @@ from typing import ClassVar
 import pytest
 from feedback_clustering.anthropic_api import Reply
 from feedback_clustering.cluster_core import AssignmentSchema, PointsSchema
+from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem
+from feedback_clustering.enrich import PointSplitter
 from feedback_clustering.llm import LlmError, LlmProvider
+from feedback_clustering.store import record_run
 
 from clustering_service import llm, worker
+from clustering_service.core.runs import run_record
 from clustering_service.worker import take, work
 
 TEXTS = ["Export to pdf fails", "The export button is slow", "Slow start, but nice colours. Export please", "Thanks"]
@@ -65,7 +69,7 @@ async def test_a_run_goes_from_the_queue_to_its_themes_and_points(db, world, api
     ]
     assert [p["label"] for p in points] == ["About export"] * 3 + [None]
     events = await db.fetch("SELECT kind, run_id, data FROM events")
-    assert [tuple(e) for e in events] == [("run.done", run, {"n_items": 4, "n_themes": 1})]
+    assert [tuple(e) for e in events] == [("run_done", run, {"n_items": 4, "n_themes": 1})]
 
 
 async def test_a_split_run_has_the_points_of_each_text_with_kind_and_quote(db, world, api):
@@ -130,7 +134,7 @@ async def test_a_run_stops_at_its_limit_and_keeps_what_it_paid_for(db, world, ap
     # Only the calls that worked when the limit came can end after it.
     assert 0.05 <= row["cost_usd"] <= 0.05 + 24 * 0.01
     assert await db.fetchval("SELECT count(*) FROM llm_replies") == len(api.calls) == round(row["cost_usd"] * 100)
-    assert await db.fetchval("SELECT kind FROM events") == "run.failed"
+    assert await db.fetchval("SELECT kind FROM events") == "run_failed"
     # With a higher limit it goes on from there, and it can end with no money when all is saved.
     before = len(api.calls)
     await world.run(ids, limit=5)
@@ -297,6 +301,15 @@ async def test_stop_gives_the_run_back_and_the_next_worker_goes_on(db, world, ap
     assert len(api.calls) == 81
 
 
+async def test_a_reply_with_characters_that_postgres_cannot_hold(db, world, api):
+    odd = r'{"themes": [{"label": "Exp\u0000ort \ud800", "description": "caf\u00e9 \u0000"}]}'
+    api.before = lambda _prompt, schema: None if schema is AssignmentSchema else Reply(odd, 1, 1, 0.01)
+    _, ids = await world.texts(TEXTS)
+    await world.run(ids)
+    await drain(db)
+    assert [tuple(r) for r in await db.fetch("SELECT status, error FROM runs")] == [("done", None)]
+
+
 async def test_a_run_says_which_variable_is_missing(db, world, monkeypatch):
     monkeypatch.delenv("LLM")
     _, ids = await world.texts(TEXTS)
@@ -365,3 +378,29 @@ async def test_a_killed_worker_loses_nothing_and_no_prompt_is_paid_twice(db, wor
     calls = await db.fetchrow("SELECT count(*), sum(cost_usd) FROM spend")
     assert calls[0] == await db.fetchval("SELECT count(*) FROM llm_replies") == 170
     assert calls[1] == row["cost_usd"]
+
+
+@pytest.mark.parametrize("split", [False, True])
+async def test_the_viewer_gets_the_same_run_as_from_the_library(db, world, api, tmp_path, split):
+    apps = [{"app": "web"}, {"app": "ios"}, {}, {"app": "ios"}]
+    _, ids = await world.texts(TEXTS, metadata=apps)
+    run = await world.run(ids, split=split, rollup_key="app")
+    await drain(db)
+    got = await run_record(db, world.callers["viewer"], world.project, run)
+
+    async def fetch(_selector):
+        return [ClusterItem(i, text, m) for i, text, m in zip(ids, TEXTS, apps, strict=True)]
+
+    async def ask(prompt, schema):
+        return (await llm.FakeApi(llm.models()["fake"]).call(prompt, schema)).text
+
+    async def write(record):
+        want.update(record)
+
+    want = {}
+    await record_run(
+        ClusterConfig(k=3, model="fake", rollup_key="app"), fetch=fetch, embed=worker._fake_embedding, llm=ask,
+        write=write, enrich=PointSplitter() if split else None,
+    )  # fmt: skip
+    for part in ("items", "originals", "inputs_hash", "summary", "results"):
+        assert got.get(part) == want.get(part), part
