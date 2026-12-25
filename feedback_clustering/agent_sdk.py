@@ -16,7 +16,7 @@ from claude_agent_sdk import (
 )
 from pydantic import BaseModel
 
-from feedback_clustering.cluster_core import AssignmentSchema
+from feedback_clustering.cluster_core import AssignmentSchema, PointsSchema
 from feedback_clustering.llm import LlmError, LlmProvider
 
 SYSTEM_PROMPT = (
@@ -32,7 +32,7 @@ class AgentSdkLlm(LlmProvider):
 
     `model` is a full model ID, or an alias such as "opus". An alias moves to newer models
     over time, so give the full ID when runs must stay comparable. `effort` is for the
-    many assign calls and `theme_effort` for the few calls that propose or name themes.
+    many calls that split or assign texts, and `theme_effort` for the few calls that propose or name themes.
 
     Each query starts a Claude Code process, so `max_concurrency` is lower than for an HTTP API.
     `calls` and `cost_usd` add up over the life of the object; the SDK estimates the cost
@@ -79,7 +79,7 @@ class AgentSdkLlm(LlmProvider):
     def _options(self, schema: type[BaseModel] | None) -> ClaudeAgentOptions:
         return ClaudeAgentOptions(
             model=self.model,
-            effort=self.effort if schema is AssignmentSchema else self.theme_effort,
+            effort=self.effort if schema in (AssignmentSchema, PointsSchema) else self.theme_effort,
             system_prompt=self.system_prompt,
             max_turns=1,
             # The texts come from strangers: give the model nothing to act with, and send

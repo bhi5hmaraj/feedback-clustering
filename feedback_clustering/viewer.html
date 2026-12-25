@@ -39,6 +39,7 @@ main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;a
 #filters select{flex:0 1 180px}
 .item{border-top:1px solid var(--line);padding:14px 0 6px;overflow-wrap:anywhere}
 .item .soft{margin-top:4px}
+.item ul{margin:8px 0;padding-left:20px}
 .item details p{margin-bottom:8px;max-width:75ch}
 @media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -76,24 +77,29 @@ const api = saved ? { runs: async () => saved, get: async id => saved.find(r => 
 
 const STEPS = {
   fetching: () => 'Read the raw texts.',
+  enriching: () => 'Split each text into its separate points, in plain English. A point must quote its text, or it is left out.',
   embedding: () => 'Turned each text into numbers, so that texts with a similar meaning sit close together.',
   inducing: r => r.config.strategy === 'kmeans_name' ? 'Grouped the texts by those numbers, then asked the LLM to name each group.' : `Showed the LLM a varied sample of the texts and asked it for up to ${r.config.k} themes.`,
   assigning: r => r.config.strategy === 'kmeans_name' ? 'Put each text in its nearest group.' : 'Asked the LLM, one text at a time, which theme it belongs to. OTHER means that none fits.',
   reclustering_other: () => 'Looked for more themes inside OTHER.',
   persisting: () => 'Saved the result.',
 };
-let run, theme, items, limit, timer, filters = {};
+const ORIGINALS = Symbol('originals');  // the view of the texts from before the split
+let run, theme, items, originals, limit, timer, filters = {};
+
+const noun = (r = run) => r.steps.some(s => s.stage === 'enriching') ? 'points' : 'texts';
 
 function stepLine(s, i) {
   const next = run.steps[i + 1], end = next ? next.at_seconds : run.seconds;
   const facts = [];
-  if (s.stage === 'fetching' && run.items.length) facts.push(`${run.items.length} texts`);
+  if (s.stage === 'fetching' && run.items.length) facts.push(`${(run.originals || run.items).length} texts`);
+  if (s.stage === 'enriching' && run.originals) facts.push(`${run.originals.length} texts gave ${run.items.length} points`);
   if (s.llm_calls) facts.push(`${s.llm_calls} LLM ${s.llm_calls === 1 ? 'call' : 'calls'}`);
   if (end != null) facts.push(`${(end - s.at_seconds).toFixed(1)} s`);
   else if (run.status === 'running') facts.push('working now');
   const li = el('li', {}, (STEPS[s.stage] || (() => s.stage))(run) + ' ', el('span', { className: 'soft', textContent: facts.join(' · ') }));
   run.examples.filter(e => e.stage === s.stage).forEach(e => li.append(el('details', {},
-    el('summary', { textContent: e.schema === 'AssignmentSchema' ? 'One example: the prompt and the reply' : 'The prompt and the reply' }),
+    el('summary', { textContent: ['AssignmentSchema', 'PointsSchema'].includes(e.schema) ? 'One example: the prompt and the reply' : 'The prompt and the reply' }),
     el('pre', { textContent: e.prompt }), el('pre', { textContent: e.reply }))));
   return li;
 }
@@ -101,35 +107,36 @@ function stepLine(s, i) {
 function showWhat() {
   const c = run.config, open = [...$('steps').querySelectorAll('details')].map(d => d.open);
   const lines = run.steps.length ? run.steps.map(stepLine)
-    : [...['fetching', 'embedding', 'inducing', 'assigning'].map(s => el('li', { textContent: STEPS[s](run) })), el('li', { className: 'soft', textContent: 'This run was saved after it ended, so it has no times and no prompts.' })];
+    : [...['fetching', ...(run.originals ? ['enriching'] : []), 'embedding', 'inducing', 'assigning'].map(s => el('li', { textContent: STEPS[s](run) })), el('li', { className: 'soft', textContent: 'This run was saved after it ended, so it has no times and no prompts.' })];
   $('settings').textContent = JSON.stringify(c, null, 2);
   $('steps').replaceChildren(...lines);
   $('steps').querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
   const seconds = (Date.now() - Date.parse(run.updated)) / 1000, last = run.steps.at(-1);
   $('status').className = run.status === 'failed' ? 'error' : 'soft';
-  $('status').textContent = run.status === 'done' ? `${run.summary.n_items} texts in ${run.summary.n_themes} themes · ${c.strategy === 'kmeans_name' ? 'Clio (k-means, then names)' : 'ClusterFusion (themes, then labels)'} · ${c.model} · ${new Date(run.started).toLocaleString()}`
+  $('status').textContent = run.status === 'done' ? `${run.originals ? `${run.originals.length} texts, ` : ''}${run.summary.n_items} ${noun()} in ${run.summary.n_themes} themes · ${c.strategy === 'kmeans_name' ? 'Clio (k-means, then names)' : 'ClusterFusion (themes, then labels)'} · ${c.model} · ${new Date(run.started).toLocaleString()}`
     : run.status === 'failed' ? `This run failed. ${run.error}`
     : seconds > 300 ? 'This run has been silent for more than 5 minutes. It probably stopped.'
-    : `Working: ${last ? last.stage.replaceAll('_', ' ') : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} of ${run.items.length} texts` : ''}`;
+    : `Working: ${last ? last.stage.replaceAll('_', ' ') : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} of ${run.items.length} ${noun()}` : ''}`;
 }
 
 function themeButton(label, count, name = label) {
   const b = el('button', { className: 'theme', type: 'button', onclick: () => { theme = label; limit = PAGE; showThemes(); showItems(); $('title').focus({ preventScroll: innerWidth > 800 }); } },
     el('i'), el('span', { textContent: name }), el('span', { textContent: count }));
-  b.firstChild.style.width = (label === null ? 0 : 100 * count / Math.max(...run.results.themes.map(t => t.count))) + '%';
+  b.firstChild.style.width = (typeof label !== 'string' ? 0 : 100 * count / Math.max(...run.results.themes.map(t => t.count))) + '%';
   b.setAttribute('aria-pressed', theme === label);
   return b;
 }
 function showThemes() {
   const list = run.results ? run.results.themes : [];
-  $('themes').replaceChildren(themeButton(null, run.items.length, 'All raw texts'), ...list.map(t => themeButton(t.label, t.count)));
+  $('themes').replaceChildren(themeButton(null, run.items.length, run.originals ? 'All points' : 'All raw texts'),
+    ...(run.originals ? [themeButton(ORIGINALS, run.originals.length, 'Original texts')] : []), ...list.map(t => themeButton(t.label, t.count)));
 }
 
 function buildFilters() {
   filters = {};
   const search = el('input', { id: 'search', type: 'search', placeholder: 'Search the texts', oninput: () => { limit = PAGE; showItems(); } });
   search.setAttribute('aria-label', 'Search the texts');
-  const keys = [...new Set(run.items.flatMap(i => Object.keys(i.metadata)))];
+  const keys = [...new Set(run.items.flatMap(i => Object.keys(i.metadata)))].filter(k => k !== 'original_id' && k !== 'quote');
   const selects = keys.flatMap(key => {
     const values = [...new Set(run.items.map(i => i.metadata[key]).filter(Boolean))].sort();
     if (values.length < 2 || values.length > 40 || values.some(v => v.length > 40)) return [];
@@ -143,38 +150,48 @@ function buildFilters() {
 function showItems() {
   const words = $('search').value.trim().toLowerCase();
   const t = run.results && run.results.themes.find(t => t.label === theme);
-  $('title').textContent = theme === null ? 'All raw texts' : theme;
-  $('about').textContent = theme === 'OTHER' ? 'Texts that fit none of the themes.' : t ? t.description : '';
-  const found = items.filter(i => (theme === null || (i.assignment && i.assignment.theme === theme))
-    && Object.entries(filters).every(([k, v]) => !v || i.metadata[k] === v)
-    && (!words || (i.text + ' ' + Object.values(i.metadata).join(' ')).toLowerCase().includes(words)));
-  $('shown').textContent = `${found.length} ${found.length === 1 ? 'text' : 'texts'}`;
+  $('title').textContent = theme === ORIGINALS ? 'Original texts' : theme !== null ? theme : run.originals ? 'All points' : 'All raw texts';
+  $('about').textContent = theme === ORIGINALS ? 'Each text as it was written, with the points taken from it.' : theme === 'OTHER' ? 'Texts that fit none of the themes.' : t ? t.description : '';
+  // An original matches when it, or one of its points, matches.
+  const found = (theme === ORIGINALS ? originals : items).filter(i => (typeof theme !== 'string' || (i.assignment && i.assignment.theme === theme))
+    && Object.entries(filters).every(([k, v]) => !v || [i, ...i.points].some(p => p.metadata[k] === v))
+    && (!words || [i, ...i.points].some(p => (p.text + ' ' + Object.values(p.metadata).join(' ')).toLowerCase().includes(words))));
+  const what = theme === ORIGINALS ? 'texts' : noun();
+  $('shown').textContent = `${found.length} ${found.length === 1 ? what.slice(0, -1) : what}`;
   $('items').replaceChildren(...found.slice(0, limit).map(i => {
-    const a = i.assignment, entries = Object.entries(i.metadata).filter(([, v]) => v);
-    const facts = entries.filter(([, v]) => v.length <= 40).map(([, v]) => v), long = entries.filter(([, v]) => v.length > 40);
+    const a = i.assignment, entries = Object.entries(i.metadata).filter(([k, v]) => v && k !== 'original_id');
+    const short = ([k, v]) => v.length <= 40 && k !== 'quote', long = entries.filter(e => !short(e));
+    const facts = entries.filter(short).map(([k, v]) => /^\d/.test(v) ? `${k.replaceAll('_', ' ')} ${v}` : v);  // a bare number says nothing
     if (a && theme === null) facts.unshift(a.theme);
     if (a) facts.push(`fit ${Math.round(100 * a.fit)}%`);
     const raw = { id: i.id, text: i.text, metadata: i.metadata, ...(a && { theme: a.theme, fit: a.fit, scores: a.dist }) };
+    const points = i.points.map(p => el('li', {}, p.text + ' ', el('span', { className: 'soft', textContent: p.assignment ? p.assignment.theme : '' })));
+    if (theme === ORIGINALS && !points.length) facts.push('no point in this run');
     return el('article', { className: 'item' }, el('p', { textContent: i.text }), el('p', { className: 'soft', textContent: facts.join(' · ') }),
+      ...(points.length ? [el('ul', {}, ...points)] : []),
+      ...(i.original ? [el('details', {}, el('summary', { textContent: 'Original text' }), el('p', { textContent: i.original.text }))] : []),
       el('details', {}, el('summary', { textContent: 'Raw record' }), ...long.map(([k, v]) => el('p', {}, el('b', { textContent: k.replaceAll('_', ' ') + ': ' }), v)), el('pre', { textContent: JSON.stringify(raw, null, 2) })));
   }));
   $('more').hidden = found.length <= limit;
 }
 
-const runLabel = r => r.name + (r.status === 'done' ? ` (${r.summary.n_items} texts)` : ` (${r.status})`);
+const runLabel = r => r.name + (r.status === 'done' ? ` (${r.summary.n_items} ${noun(r)})` : ` (${r.status})`);
 
 async function open(id, again) {
   clearTimeout(timer);
   try {
     const got = await api.get(id);
     if (id !== $('runs').value) return;  // another run was picked while this one loaded
-    const fresh = !again || !run || run.items.length !== got.items.length || run.status !== got.status;
+    const fresh = !again || !run || run.items.length !== got.items.length || !run.originals !== !got.originals || run.status !== got.status;
     run = got;
     $('runs').selectedOptions[0].textContent = runLabel(run);
     showWhat();
     if (fresh) {
       const by = new Map((run.results ? run.results.assignments : []).map(a => [a.item_id, a]));
-      items = run.items.map(i => ({ ...i, assignment: by.get(i.id) }));
+      originals = (run.originals || []).map(o => ({ ...o, points: [] }));
+      const from = new Map(originals.map(o => [String(o.id), o]));
+      items = run.items.map(i => ({ ...i, points: [], original: from.get(i.metadata.original_id), assignment: by.get(i.id) }));
+      items.forEach(i => { if (i.original) i.original.points.push(i); });
       theme = null; limit = PAGE;
       document.querySelector('main').hidden = !items.length;
       buildFilters(); showThemes(); showItems();

@@ -11,6 +11,7 @@ import json
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
+from typing import Protocol
 
 from feedback_clustering.cluster_core import OTHER, Assignment, Theme
 from feedback_clustering.cluster_strategies import (
@@ -73,13 +74,21 @@ class ClusterResult:
         )
 
 
+class Enricher(Protocol):
+    """An optional step before the embeddings: it turns the items into the ones to cluster."""
+
+    key: str  # goes into the cache key: change it when the same items would come out different
+
+    async def __call__(self, items: list[ClusterItem], llm: LlmFn) -> list[ClusterItem]: ...
+
+
 FetchFn = Callable[[dict], Awaitable[list[ClusterItem]]]  # (selector) -> items
 PersistFn = Callable[[ClusterResult], Awaitable[None]]
 CacheLookupFn = Callable[[str], Awaitable["ClusterResult | None"]]  # (inputs_hash) -> cached result | None
 
 
-def inputs_hash(config: ClusterConfig, item_ids: list[int]) -> str:
-    """Fingerprint a run's output determinants: model, k, steer, domain, and the corpus.
+def inputs_hash(config: ClusterConfig, item_ids: list[int], enrich_key: str = "") -> str:
+    """Fingerprint a run's output determinants: model, k, steer, domain, the corpus, and the enricher if any.
 
     limit/source/filters only decide *which* ids come back, and the ids are hashed
     directly — so two queries that select the same corpus dedup correctly.
@@ -91,6 +100,7 @@ def inputs_hash(config: ClusterConfig, item_ids: list[int]) -> str:
             "steer": config.steer,
             "domain": config.domain,
             "ids": sorted(item_ids),
+            **({"enrich": enrich_key} if enrich_key else {}),
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -109,6 +119,7 @@ async def run_clustering(
     fetch: FetchFn,
     embed: EmbedFn,
     llm: LlmFn,
+    enrich: Enricher | None = None,
     persist: PersistFn | None = None,
     cache_lookup: CacheLookupFn | None = None,
     on_stage: StageFn | None = None,
@@ -121,7 +132,7 @@ async def run_clustering(
 
     await stage(Stage.FETCHING)
     items = await fetch(config.selector)
-    h = inputs_hash(config, [item.id for item in items])
+    h = inputs_hash(config, [item.id for item in items], enrich.key if enrich else "")
     if cache_lookup is not None:
         cached = await cache_lookup(h)
         if cached is not None:  # identical inputs already clustered — reuse, skip the LLM pass
@@ -129,6 +140,9 @@ async def run_clustering(
                 await stage(Stage.PERSISTING)
                 await persist(cached)
             return cached
+    if enrich is not None:
+        await stage(Stage.ENRICHING)
+        items = await enrich(items, llm)
     strategy_cls = ClioClusterer if config.strategy == "kmeans_name" else ClusterFusion
     clusterer: ClusterStrategy = strategy_cls(
         embed=embed,
@@ -146,7 +160,7 @@ async def run_clustering(
         other_k=config.other_k,
         on_stage=on_stage,
     )
-    result = _shape_result(config, items, themes, assignments)
+    result = _shape_result(config, h, items, themes, assignments)
     if config.hierarchy_k >= 2:
         parents = await build_hierarchy(
             themes,
@@ -165,7 +179,7 @@ async def run_clustering(
 
 
 def _shape_result(
-    config: ClusterConfig, items: list[ClusterItem], themes: list[Theme], assignments: list[Assignment]
+    config: ClusterConfig, h: str, items: list[ClusterItem], themes: list[Theme], assignments: list[Assignment]
 ) -> ClusterResult:
     """Turn raw themes + per-item assignments into the persisted/served rows:
     per-theme rollups (count/pct/fit/metadata_mix) plus per-item assignments."""
@@ -200,7 +214,7 @@ def _shape_result(
     ]
     nodes.sort(key=lambda n: n["count"], reverse=True)
     return ClusterResult(
-        inputs_hash=inputs_hash(config, [item.id for item in items]),
+        inputs_hash=h,
         summary={"n_items": total, "n_themes": sum(1 for n in nodes if n["label"] != OTHER)},
         themes=nodes,
         assignments=rows,

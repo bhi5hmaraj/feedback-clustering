@@ -50,10 +50,11 @@ StageFn = Callable[[str], Awaitable[None]]
 
 
 class Stage(StrEnum):
-    """Pipeline stages for live run progress; the shell emits FETCHING and PERSISTING,
-    the strategies the rest."""
+    """Pipeline stages for live run progress; the shell emits FETCHING, ENRICHING
+    and PERSISTING, the strategies the rest."""
 
     FETCHING = "fetching"
+    ENRICHING = "enriching"
     EMBEDDING = "embedding"
     INDUCING = "inducing"
     ASSIGNING = "assigning"
@@ -77,7 +78,7 @@ class ClusterStrategy(Protocol):
     ) -> tuple[list[Theme], list[Assignment]]: ...
 
 
-async def _gather_capped[I, R](items: list[I], fn: Callable[[I], Awaitable[R]], concurrency: int) -> list[R]:
+async def gather_capped[I, R](items: list[I], fn: Callable[[I], Awaitable[R]], concurrency: int) -> list[R]:
     """Run `fn` over items concurrently, capped at `concurrency`, order preserved."""
     sem = asyncio.Semaphore(concurrency)
 
@@ -125,7 +126,7 @@ class ClusterFusion:
         return themes, assignments
 
     async def embed_all(self, texts: list[str]) -> np.ndarray:
-        return np.asarray(await _gather_capped(texts, self.embed, self.concurrency), dtype=np.float64)
+        return np.asarray(await gather_capped(texts, self.embed, self.concurrency), dtype=np.float64)
 
     async def induce(self, texts: list[str], embeddings: np.ndarray) -> list[Theme]:
         size = self.sample_size or induction_sample_size(len(texts), self.k)
@@ -140,7 +141,7 @@ class ClusterFusion:
         async def one(text: str) -> Assignment:
             return parse_assignment(await self.llm(assign_prompt(text, labels), AssignmentSchema), labels)
 
-        return await _gather_capped(texts, one, self.concurrency)
+        return await gather_capped(texts, one, self.concurrency)
 
     async def _recurse_other(
         self,
@@ -190,7 +191,7 @@ class ClioClusterer:
         if not texts:
             return [], []
         await _emit(on_stage, Stage.EMBEDDING)
-        embeddings = np.asarray(await _gather_capped(texts, self.embed, self.concurrency), dtype=np.float64)
+        embeddings = np.asarray(await gather_capped(texts, self.embed, self.concurrency), dtype=np.float64)
         await _emit(on_stage, Stage.INDUCING)
         centroids, labels = kmeans2(embeddings, min(self.k, len(texts)), minit="++", seed=self.seed)
         theme_by_cluster = await self._name_clusters(texts, embeddings, centroids, labels)
@@ -214,7 +215,7 @@ class ClioClusterer:
             label = parsed.label.strip()
             return (c, Theme(label, parsed.description.strip())) if label else None
 
-        named = await _gather_capped(list(range(len(centroids))), name_one, self.concurrency)
+        named = await gather_capped(list(range(len(centroids))), name_one, self.concurrency)
         return {pair[0]: pair[1] for pair in named if pair is not None}
 
 
@@ -243,7 +244,7 @@ async def build_hierarchy(
     if parent_k < 2 or len(themes) <= parent_k:
         return []
     descs = [f"{t.label}. {t.description}".strip(". ") for t in themes]
-    embs = np.asarray(await _gather_capped(descs, embed, concurrency), dtype=np.float64)
+    embs = np.asarray(await gather_capped(descs, embed, concurrency), dtype=np.float64)
     centroids, labels = kmeans2(embs, parent_k, minit="++", seed=seed)
 
     async def name_parent(c: int) -> Parent | None:
@@ -258,5 +259,5 @@ async def build_hierarchy(
         label = parsed.label.strip()
         return Parent(label, parsed.description.strip(), [themes[i].label for i in members]) if label else None
 
-    named = await _gather_capped(list(range(len(centroids))), name_parent, concurrency)
+    named = await gather_capped(list(range(len(centroids))), name_parent, concurrency)
     return [p for p in named if p is not None]
