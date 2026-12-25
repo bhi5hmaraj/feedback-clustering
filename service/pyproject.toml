@@ -1,0 +1,38 @@
+[project]
+name = "clustering-service"
+version = "0.1.0"
+description = "Projects, sharing, a web app, REST and MCP around feedback-clustering"
+requires-python = ">=3.12"
+dependencies = [
+    "asyncpg>=0.30",
+    "fastapi>=0.115",
+    "fastmcp>=3",
+    "feedback-clustering[anthropic,minilm]",
+    "pydantic>=2",
+    "python-multipart>=0.0.18",
+    "uvicorn>=0.30",
+]
+
+[dependency-groups]
+dev = ["httpx", "pytest", "pytest-asyncio", "ruff"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["clustering_service*"]
+
+[tool.setuptools.package-data]
+clustering_service = ["migrations/*.sql", "pages/*"]
+
+[tool.uv.sources]
+feedback-clustering = { path = "..", editable = true }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120

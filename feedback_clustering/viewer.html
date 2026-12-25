@@ -12,7 +12,7 @@
 body{margin:0;-webkit-tap-highlight-color:transparent;height:100dvh;display:grid;grid-template-columns:256px minmax(0,1fr) auto;background:var(--side);color:var(--ink);font:13px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
 h1,h2,h3,p,ol,ul,dl,dd{margin:0}
 h1,h2,h3{font-size:13px;font-weight:600}
-button,input{font:inherit;color:inherit;background:none;border:0;border-radius:6px;min-height:28px;padding:4px 8px}
+button,input,select{font:inherit;color:inherit;background:none;border:0;border-radius:6px;min-height:28px;padding:4px 8px}
 button{cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-align:left}
 button:hover{background:var(--hover)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -30,14 +30,17 @@ kbd{font:inherit;font-size:11px;color:var(--soft);border:1px solid var(--line);b
 #side h2{color:var(--soft);font-size:12px;font-weight:500;padding:12px 8px 4px}
 #side li{list-style:none}
 #side ul{padding:0}
-#side ul button{width:100%;margin-bottom:1px}
-#side ul button:hover{background:var(--on)}
+#side ul button,#side a{width:100%;margin-bottom:1px}
+#side a{display:flex;align-items:center;min-height:28px;padding:4px 8px;border-radius:6px;color:inherit;text-decoration:none}
+#side ul button:hover,#side a:hover{background:var(--on)}
 #side [aria-current=true]{background:var(--on);font-weight:500}
 #side small{font-size:12px;color:var(--soft);font-weight:400;font-variant-numeric:tabular-nums}
 
 main{display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:8px;margin:8px 8px 8px 0;overflow:hidden;container-type:inline-size}
 .bar{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--line)}
 .bar h2{flex:0 1 auto}
+.bar button{flex:none}
+#keys{overflow:hidden;white-space:nowrap}
 #menu{display:none}
 #status:empty,#about:empty{display:none}
 #status,#about{padding:8px 16px;border-bottom:1px solid var(--line)}
@@ -60,7 +63,11 @@ main{display:flex;flex-direction:column;background:var(--bg);border:1px solid va
 #note{border-top:1px solid var(--line);padding:10px 12px 12px;display:grid;gap:6px}
 #note label,#note p{font-size:12px}
 #note div{display:flex;justify-content:space-between;gap:12px}
-#note textarea{font:inherit;color:inherit;background:var(--side);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;resize:none;field-sizing:content;min-height:58px;max-height:30vh}
+#panel textarea{font:inherit;color:inherit;background:var(--side);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;resize:none;field-sizing:content;min-height:58px;max-height:30vh}
+#body form{display:grid;gap:12px;margin-bottom:28px}
+#body form label{display:grid;gap:4px;color:var(--soft);font-size:12px}
+#body :is(input,select,textarea){width:100%;color:var(--ink);background:var(--bg);border:1px solid var(--line);font-size:13px}
+#body form button{justify-self:start}
 #note textarea::placeholder{color:var(--soft);opacity:1}
 .pen{flex:none;color:var(--accent);display:none}
 .noted .pen{display:inline}
@@ -97,13 +104,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--hover);border:1
   .row .cut{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
   .row .pill,.row time,#keys,#crumb{display:none}
 }
-@media(pointer:coarse){button,input{min-height:44px}#search,#note textarea{font-size:16px}.chip{min-height:36px}}
+@media(pointer:coarse){button,input,select,#side a{min-height:44px}#search,#panel :is(input,select,textarea){font-size:16px}.chip{min-height:36px}}
 @media(prefers-reduced-motion:no-preference){#side{transition:translate .15s,visibility .15s}}
 </style>
 </head>
 <body>
 <nav id="side" aria-label="Runs and themes">
   <h1>Feedback themes</h1>
+  <!-- project -->
   <h2>Runs</h2>
   <ul id="runs"></ul>
   <h2 id="themes-title" hidden>Themes</h2>
@@ -118,6 +126,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--hover);border:1
     <h2 id="title" class="cut"></h2>
     <span id="shown" class="soft" role="status"></span>
     <span class="grow"></span>
+    <button id="edit" type="button" hidden>Edit theme</button>
     <button id="how" type="button">Run details</button>
     <button id="csv" type="button" class="outline">Download CSV</button>
   </div>
@@ -171,10 +180,11 @@ const STEPS = {
 const COLORS = ['#5e6ad2', '#d9730d', '#0f9d76', '#d44c79', '#2f80d0', '#a07b00', '#9b51e0', '#e0524d'];
 const ORIGINALS = Symbol('originals');  // the view of the texts from before the split
 const NOTED = Symbol('noted');  // the view of the raw texts that have a note
-// panel: null, 'run', or the place of an item in `found`
+// panel: null, 'run', 'theme', or the place of an item in `found`
 let runs = [], runId, run, theme, items, originals, found = [], drawn = 0, panel = null, timer, filters = {};
 
 const noun = (r = run) => r.split || r.originals || r.steps.some(s => s.stage === 'enriching') ? 'points' : 'texts';
+const size = () => run.items.length || run.texts || 0;  // a service gives the texts of a run only at its end
 const themes = () => run.results ? run.results.themes : [];
 const nice = key => key.replaceAll('_', ' ');
 const color = label => { const i = themes().findIndex(t => t.label === label); return i < 0 || label === 'OTHER' ? 'var(--soft)' : COLORS[i % COLORS.length]; };
@@ -197,7 +207,7 @@ function fill(list, entries) {
 }
 const showRuns = () => fill($('runs'), runs.map(r => entry(r.name, r.status === 'done' ? r.summary.n_items : r.status, r.id === runId, () => r.id === runId || open(r.id))));
 function showThemes() {
-  const pick = label => () => { theme = label; panel = null; showThemes(); showItems(); showPanel(); };
+  const pick = label => () => { theme = label; panel = null; showStatus(); showThemes(); showItems(); showPanel(); };
   $('themes-title').hidden = !run.items.length;
   fill($('themes'), !run.items.length ? [] : [entry(run.originals ? 'All points' : 'All texts', run.items.length, theme === null, pick(null)),
     ...(run.originals ? [entry('Original texts', run.originals.length, theme === ORIGINALS, pick(ORIGINALS))] : []),
@@ -208,9 +218,9 @@ function showThemes() {
 function showStatus() {
   const last = run.steps.at(-1), silent = Date.now() - Date.parse(run.updated) > 300000;
   $('status').className = run.status === 'failed' ? 'error' : 'soft';
-  $('status').textContent = run.status === 'done' ? '' : run.status === 'failed' ? `This run failed. ${run.error}`
+  $('status').textContent = run.status === 'done' ? '' : run.status === 'queued' ? 'This run waits for its turn.' : run.status === 'cancelled' ? 'This run was cancelled.' : run.status === 'failed' ? `This run failed. ${run.error}`
     : silent ? 'This run has been silent for more than 5 minutes. It probably stopped.'
-    : `Working: ${last ? nice(last.stage) : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} of ${run.items.length} ${noun()}` : ''}`;
+    : `Working: ${last ? nice(last.stage) : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} ${run.split ? '' : `of ${size()} `}${noun()}` : ''}`;
 }
 
 // What the theme, the filters and the search let through. An original matches when it, or one of its points, matches.
@@ -287,6 +297,7 @@ function showItems() {
   $('crumb').textContent = run.name + ' ›';
   $('title').textContent = viewName();
   $('about').textContent = theme === NOTED ? 'The original texts that someone wrote a note on.' : theme === ORIGINALS ? 'Each text as it was written, with the points taken from it.' : theme === 'OTHER' ? 'Texts that fit none of the themes.' : t ? t.description : '';
+  $('edit').hidden = !canEdit() || !Object.hasOwn(run.theme_ids, theme);
   // A year next to a full date says nothing new.
   shortKeys = choices().filter(([k, values]) => values.every(([v]) => v.length <= 22) && !(k === 'year' && run.items.some(i => day(i.metadata.date)))).map(([k]) => k);
   found = matches(); drawn = 0;
@@ -302,6 +313,7 @@ function stepLine(s, i) {
   if (s.stage === 'fetching' && run.items.length) facts.push(`${(run.originals || run.items).length} texts`);
   if (s.stage === 'enriching' && run.originals) facts.push(`${run.originals.length} texts gave ${run.items.length} points`);
   if (s.llm_calls) facts.push(`${s.llm_calls} LLM ${s.llm_calls === 1 ? 'call' : 'calls'}`);
+  if (s.refused) facts.push(`the LLM refused ${s.refused} ${s.refused === 1 ? 'text' : 'texts'}`);
   if (end != null) facts.push(`${(end - s.at_seconds).toFixed(1)} s`);
   else if (run.status === 'running') facts.push('working now');
   return el('li', {}, (STEPS[s.stage] || (() => s.stage))(run) + ' ', el('span', { className: 'soft', textContent: facts.join(' · ') }),
@@ -311,14 +323,56 @@ function stepLine(s, i) {
 }
 const table = pairs => el('dl', {}, ...pairs.filter(([, v]) => v !== '' && v != null).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, v)]));
 function runBody() {
-  const c = run.config;
+  const c = run.config, works = ['queued', 'running'].includes(run.status);
   return [el('p', { className: 'main', textContent: run.name }), el('h3', { textContent: 'Properties' }),
-    table([['Status', run.status], ['Original texts', run.originals && String(run.originals.length)], [noun() === 'points' ? 'Points' : 'Texts', String(run.items.length)], ['Themes', run.summary && String(run.summary.n_themes)],
-      ['Method', c.strategy === 'kmeans_name' ? 'Clio (k-means, then names)' : 'ClusterFusion (themes, then labels)'], ['Model', c.model], ['Started', new Date(run.started).toLocaleString()]]),
+    table([['Status', run.status], ['Original texts', run.originals && String(run.originals.length)], [noun() === 'points' && run.items.length ? 'Points' : 'Texts', String(size())], ['Themes', run.summary && String(run.summary.n_themes)],
+      ['Method', c.strategy === 'kmeans_name' ? 'Clio (k-means, then names)' : 'ClusterFusion (themes, then labels)'], ['Model', c.model], ['Cost', run.cost_usd == null ? '' : `$${run.cost_usd.toFixed(2)}`], ['Started', new Date(run.started).toLocaleString()]]),
+    ...(saved || !run.edit ? [] : [el('p', { style: 'margin-top:16px' }, works
+      ? button('Cancel this run', () => edit(async () => { await change('POST', `runs/${run.id}/cancel`); return 'Cancelled.'; }))
+      : button('Delete this run', deleteRun))]),
     el('h3', { textContent: 'What happened' }),
     run.steps.length ? el('ol', {}, ...run.steps.map(stepLine)) : el('ol', {}, ...['fetching', ...(run.originals ? ['enriching'] : []), 'embedding', 'inducing', 'assigning'].map(s => el('li', { textContent: STEPS[s](run) }))),
     ...(run.steps.length ? [] : [el('p', { className: 'soft', textContent: 'This run was saved after it ended, so it has no times and no prompts.' })]),
     el('details', {}, el('summary', { textContent: 'All settings' }), el('pre', { textContent: JSON.stringify(c, null, 2) }))];
+}
+// An editor on a server can change a run after it is done. The answer of the model stays in the run.
+const canEdit = () => !saved && !!run.edit && !!run.theme_ids;
+const button = (text, onclick) => el('button', { type: 'button', className: 'outline', textContent: text, onclick });
+async function change(method, path, body) {
+  const r = await fetch('/api/v1/' + path, { method, headers: { 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) });
+  if (r.status === 401) location.reload();
+  const got = await r.json();
+  if (!r.ok) throw new Error(got.error.message);
+  return got;
+}
+// Does one change and reads the run again. `work` gives the words that say what changed.
+async function edit(work) {
+  let said, failed = false;
+  try { said = await work(); } catch (e) { said = `Not changed. ${e.message}`; failed = true; }
+  await open(runId, true, true);
+  $('status').className = failed ? 'error' : 'soft'; $('status').textContent = said;
+}
+function pickTheme(name, chosen, labels, onchange) {
+  const s = el('select', { ariaLabel: name, onchange }, ...labels.map(l => el('option', { value: l, textContent: l })));
+  s.value = chosen;
+  return s;
+}
+const movePoint = i => pickTheme('Theme', i.assignment.theme, [...Object.keys(run.theme_ids), 'OTHER'], e => {
+  const to = e.target.value;
+  edit(async () => { await change('PATCH', `runs/${run.id}/points/${i.position}`, { theme_id: run.theme_ids[to] ?? null }); return `Moved to ${to}.`; });
+});
+function themeBody() {
+  const t = themes().find(t => t.label === theme), id = run.theme_ids[theme], others = Object.keys(run.theme_ids).filter(l => l !== theme);
+  const name = el('input', { value: theme, required: true, maxLength: 200 }), about = el('textarea', { value: t?.description ?? '', maxLength: 2000 }), into = pickTheme('Merge into', others[0], others);
+  return [
+    el('form', { onsubmit: e => { e.preventDefault(); edit(async () => { theme = (await change('PATCH', `themes/${id}`, { label: name.value, description: about.value })).label; return 'Saved.'; }); } },
+      el('label', {}, 'Name', name), el('label', {}, 'Description', about), el('button', { className: 'outline', textContent: 'Save' })),
+    ...(others.length ? [el('form', { onsubmit: e => { e.preventDefault(); const to = into.value; if (confirm(`Merge "${theme}" into "${to}"?`)) edit(async () => { await change('POST', `themes/${id}/merge`, { into: run.theme_ids[to] }); theme = to; return `Merged into ${to}.`; }); } },
+      el('label', {}, 'Merge into', into), el('button', { className: 'outline', textContent: 'Merge' }))] : [])];
+}
+async function deleteRun() {
+  if (!confirm(`Delete the run "${run.name}"? You cannot undo this.`)) return;
+  try { await change('DELETE', `runs/${run.id}`); location.reload(); } catch (e) { $('status').className = 'error'; $('status').textContent = `Not deleted. ${e.message}`; }
 }
 // The original text, with the words that the point quotes marked.
 function quoted(text, quote) {
@@ -333,26 +387,29 @@ function itemBody(i) {
     ...(i.original ? [el('h3', { textContent: 'Original text' }), quoted(i.original.text, i.metadata.quote)] : []),
     ...(run.originals && isRaw() ? [el('h3', { textContent: 'Points' }), i.points.length ? el('ul', {}, ...i.points.map(p => el('li', {}, p.text, ...(p.assignment ? [el('br'), themeLine(p.assignment)] : [])))) : el('p', { className: 'soft', textContent: 'No point in this run.' })] : []),
     el('h3', { textContent: 'Properties' }),
-    table([...(a ? [['Theme', themeLine(a)], ['Fit', `${Math.round(100 * a.fit)}%`]] : []), ...facts.map(([k, v]) => [nice(k), (k === 'date' && day(v)) || String(v)])]),
+    table([...(a ? [['Theme', canEdit() ? movePoint(i) : themeLine(a)], ['Fit', `${Math.round(100 * a.fit)}%`]] : []), ...facts.map(([k, v]) => [nice(k), (k === 'date' && day(v)) || String(v)])]),
     el('details', { style: 'margin-top:16px' }, el('summary', { textContent: 'Raw record' }), el('pre', { textContent: JSON.stringify(raw, null, 2) }))];
 }
 function showPanel() {
   const isItem = typeof panel === 'number';
   $('panel').hidden = panel === null;
   $('how').setAttribute('aria-expanded', panel === 'run');
+  $('edit').setAttribute('aria-expanded', panel === 'theme');
   $('list').querySelector('[aria-current]')?.removeAttribute('aria-current');
   $('note').hidden = !isItem || !run.notes;
   if (panel === null) return;
   $('prev').hidden = $('next').hidden = !isItem;
   $('prev').disabled = panel === 0; $('next').disabled = panel === found.length - 1;
-  $('panel-title').textContent = isItem ? `${panel + 1} of ${found.length}` : 'Run details';
+  $('panel-title').textContent = isItem ? `${panel + 1} of ${found.length}` : panel === 'theme' ? 'Edit theme' : 'Run details';
   const opened = [...$('body').querySelectorAll('details')].map(d => d.open);
-  $('body').replaceChildren(...(isItem ? itemBody(found[panel]) : runBody()));
+  $('body').replaceChildren(...(isItem ? itemBody(found[panel]) : panel === 'theme' ? themeBody() : runBody()));
   if (!isItem) $('body').querySelectorAll('details').forEach((d, i) => { d.open = !!opened[i]; });  // a live run redraws
   if (isItem) $('list').querySelector(`[data-at="${panel}"]`).setAttribute('aria-current', true);
   if (isItem && run.notes) {
     const e = rawOf(found[panel]);
     if ($('note-text').value !== e.note.text) $('note-text').value = e.note.text;
+    $('note-text').readOnly = readOnly();
+    $('note-text').placeholder = readOnly() ? 'No note' : 'Write a note…';
     $('note-label').textContent = found[panel].original ? 'Note on the original text' : 'Note';
     showNoteState(e);
   }
@@ -363,6 +420,7 @@ function showPanel() {
 let entries = [];
 const unsaved = new Map(), saving = new Set();
 const rawOf = i => i.original || i;
+const readOnly = () => !!saved || run.edit === false;
 const openEntry = () => typeof panel === 'number' && run.notes ? rawOf(found[panel]) : null;
 function showNoteState(e) {
   if (openEntry() !== e) return;
@@ -425,18 +483,19 @@ function show(at) {
 function close() {
   const at = panel;
   panel = null; showPanel();
-  (typeof at === 'number' ? $('list').querySelector(`[data-at="${at}"]`) : $('how'))?.focus();
+  (typeof at === 'number' ? $('list').querySelector(`[data-at="${at}"]`) : $(at === 'theme' ? 'edit' : 'how'))?.focus();
 }
-function menu(on) { $('side').classList.toggle('open', on); $('menu').setAttribute('aria-expanded', on); if (on) $('side').querySelector('button').focus(); }
+function menu(on) { $('side').classList.toggle('open', on); $('menu').setAttribute('aria-expanded', on); if (on) $('side').querySelector('a,button')?.focus(); }
 
-async function open(id, again) {
+async function open(id, again, edited) {
   clearTimeout(timer); runId = id;
   if (!again) showRuns();
   try {
     saveAll(); await Promise.all(saving);  // else the server could send the notes from before
     const got = await api.get(id);
     if (id !== runId) return;  // another run was picked while this one loaded
-    const fresh = !again || !run || run.items.length !== got.items.length || !run.originals !== !got.originals || run.status !== got.status;
+    const kept = edited && typeof panel === 'number' ? found[panel].position : null;
+    const fresh = !again || edited || !run || run.items.length !== got.items.length || !run.originals !== !got.originals || run.status !== got.status;
     run = got;
     runs = runs.map(r => r.id === id ? run : r);
     showStatus();
@@ -444,20 +503,21 @@ async function open(id, again) {
       const by = new Map((run.results ? run.results.assignments : []).map(a => [a.item_id, a]));
       originals = (run.originals || []).map(o => ({ ...o, points: [] }));
       const from = new Map(originals.map(o => [String(o.id), o]));
-      items = run.items.map(i => ({ ...i, points: [], original: from.get(i.metadata.original_id), assignment: by.get(i.id) }));
+      items = run.items.map((i, position) => ({ ...i, position, points: [], original: from.get(i.metadata.original_id), assignment: by.get(i.id) }));
       items.forEach(i => { if (i.original) i.original.points.push(i); });
       entries = run.originals ? originals : items;
       if (run.notes) entries.forEach(e => {
         const path = `api/runs/${encodeURIComponent(run.id)}/notes/${encodeURIComponent(e.id)}`, had = run.notes[e.id];
         e.note = unsaved.get(path) || { path, text: had ? had.text : '', seen: had ? had.updated : null, state: '', error: '' };
       });
-      $('note-key').hidden = !run.notes;
-      theme = null; filters = {}; $('search').value = '';
+      $('note-key').hidden = !run.notes || readOnly();
+      if (!edited) { theme = null; filters = {}; $('search').value = ''; }
       if (panel !== 'run') panel = null;
       $('tools').hidden = $('csv').hidden = !items.length;
       showRuns(); showThemes(); redraw();
+      if (kept !== null) show(found.findIndex(i => i.position === kept));
     } else if (panel === 'run') showPanel();
-    if (run.status === 'running') timer = setTimeout(() => open(id, true), 2000);
+    if (['queued', 'running'].includes(run.status)) timer = setTimeout(() => open(id, true), 2000);
   } catch (e) { $('status').className = 'error'; $('status').textContent = `Could not read this run. ${e.message}`; }
 }
 
@@ -465,11 +525,12 @@ async function start() {
   try {
     runs = await api.runs();
     $('how').hidden = $('csv').hidden = $('tools').hidden = !runs.length;
-    if (runs.length) open(runs[0].id); else $('status').textContent = 'No runs yet. Make one with: python -m feedback_clustering run <file>';
+    if (runs.length) open(runs[0].id); else $('status').textContent = document.querySelector('#side a[href=new]') ? 'No runs yet. Add your texts in Data, then start a new run.' : 'No runs yet. Make one with: python -m feedback_clustering run <file>';
   } catch (e) { $('status').className = 'error'; $('status').textContent = `Could not read the runs. ${e.message}`; }
 }
 $('search').oninput = changed;
 $('how').onclick = () => { panel = panel === 'run' ? null : 'run'; showPanel(); if (panel) $('body').focus(); };
+$('edit').onclick = () => { panel = panel === 'theme' ? null : 'theme'; showPanel(); if (panel) $('body').querySelector('input').focus(); };
 $('close').onclick = close;
 $('note-text').oninput = editNote;
 $('note-text').onblur = saveAll;
@@ -499,7 +560,7 @@ document.addEventListener('keydown', e => {
     if ($('side').classList.contains('open')) { menu(false); $('menu').focus(); } else if (e.target === $('note-text')) $('list').querySelector(`[data-at="${panel}"]`).focus(); else if (panel !== null) close(); else if (e.target === $('search')) $('search').blur();
     return;
   }
-  if (e.target === $('search') || e.target === $('note-text')) return;
+  if (e.target.matches('input,select,textarea')) return;
   const step = { j: 1, k: -1 }[e.key.toLowerCase()];
   if (step) show(typeof panel === 'number' ? panel + step : Number(document.activeElement?.dataset.at ?? -1) + (document.activeElement?.dataset.at ? step : 1));
   else if (e.key.toLowerCase() === 'n' && openEntry()) { e.preventDefault(); $('note-text').focus(); }

@@ -1,0 +1,90 @@
+<div id="owner" hidden>
+  <h3>Project</h3>
+  <form id="project">
+    <label class="field">Name <input name="name" id="name" required maxlength="200"></label>
+    <label class="field">What the texts are, in a few words <input name="domain" id="domain" maxlength="500"></label>
+    <button class="main">Save</button>
+  </form>
+</div>
+<h3>Spending</h3>
+<p id="spent"></p>
+<form id="limits" hidden>
+  <label class="field">Dollars that the runs can spend in a month <input name="monthly_limit_usd" id="limit" type="number" min="0" step="0.01" required></label>
+  <button class="main">Save the limit</button>
+</form>
+<h3>Members</h3>
+<ul id="members" class="lines"></ul>
+<div id="sharing" hidden>
+  <h3>Invites</h3>
+  <p class="soft">An invite link is for one person and works for 7 days.</p>
+  <ul id="invites" class="lines"></ul>
+  <div id="link"></div>
+  <form id="invite">
+    <div class="two">
+      <label class="field">Role <select name="role"><option value="viewer">Viewer: reads</option><option value="editor">Editor: also adds texts, runs and notes</option><option value="owner">Owner: also shares the project</option></select></label>
+      <label class="field">Who it is for (only you see this) <input name="note" maxlength="200"></label>
+    </div>
+    <button class="main">Make an invite link</button>
+  </form>
+  <h3>API keys</h3>
+  <p class="soft">A program or an agent uses a key for REST at <code>/api/v1</code> and for MCP at <code>/mcp</code>.</p>
+  <ul id="keys" class="lines"></ul>
+  <div id="secret"></div>
+  <form id="key">
+    <div class="two">
+      <label class="field">Name <input name="name" required maxlength="200"></label>
+      <label class="field">Role <select name="role"><option value="viewer">Viewer: reads</option><option value="editor">Editor: also adds texts, runs and notes</option></select></label>
+    </div>
+    <button class="main">Make a key</button>
+  </form>
+  <h3>Delete the project</h3>
+  <p class="soft">All its texts, notes and runs go with it. You cannot undo this.</p>
+  <p id="delete"></p>
+</div>
+<script src="/static/app.js"></script>
+<script>
+const ROLES = [['viewer', 'viewer'], ['editor', 'editor'], ['owner', 'owner']];
+async function load() {
+  const [me, p, members] = await Promise.all([api('GET', 'me'), api('GET', here), api('GET', `${here}/members`)]), owns = p.role === 'owner';
+  $('owner').hidden = $('sharing').hidden = !owns;
+  $('limits').hidden = !owns || !me.is_admin;
+  $('name').value = p.name; $('domain').value = p.domain; $('limit').value = p.monthly_limit_usd;
+  $('spent').textContent = `This month the project spent ${dollars(p.spent_this_month_usd)} of ${dollars(p.monthly_limit_usd)}.`;
+  lines($('members'), members.map(m => {
+    const mine = m.user_id === me.user_id, path = `${here}/members/${m.user_id}`;
+    const role = el('select', { ariaLabel: `Role of ${m.name}` });
+    options(role, ROLES, m.role);
+    role.onchange = () => run(role, async () => { try { await api('PATCH', path, { role: role.value }); } finally { await load(); } });
+    return el('li', {}, el('span', { className: 'grow', textContent: mine ? `${m.name} (you)` : m.name }), owns ? role : el('span', { className: 'soft', textContent: m.role }),
+      ...(mine ? [button('Leave', async () => { if (!confirm(`Leave "${p.name}"?`)) return; await api('DELETE', path); location.href = '/'; }, 'outline danger')]
+        : owns ? [button('Remove', async () => { if (!confirm(`Remove ${m.name} from "${p.name}"?`)) return; await api('DELETE', path); await load(); }, 'outline danger')] : []));
+  }), '');
+  if (!owns) return;
+  const [invites, keys] = await Promise.all([api('GET', `${here}/invites`), api('GET', `${here}/keys`)]);
+  lines($('invites'), invites.map(i => el('li', {}, el('span', { className: 'grow', textContent: i.note || 'No name' }), el('span', { className: 'soft', textContent: `${i.role} · until ${day(i.expires_at)}` }),
+    button('Revoke', async () => { await api('DELETE', `${here}/invites/${i.id}`); $('link').replaceChildren(); await load(); }, 'outline danger'))), 'No open invites.');
+  lines($('keys'), keys.map(k => el('li', {}, el('span', { className: 'grow', textContent: `${k.name} · ${k.prefix}…` }), el('span', { className: 'soft', textContent: `${k.role} · ${k.last_used_at ? `last used ${day(k.last_used_at)}` : 'not used yet'}` }),
+    button('Revoke', async () => { if (!confirm(`Revoke the key "${k.name}"? Programs that use it stop working.`)) return; await api('DELETE', `${here}/keys/${k.id}`); $('secret').replaceChildren(); await load(); }, 'outline danger'))), 'No keys.');
+  $('delete').replaceChildren(button('Delete the project', async () => {
+    if (prompt(`Type the name of the project to delete it: ${p.name}`) !== p.name) return;
+    await api('DELETE', here);
+    location.href = '/';
+  }, 'outline danger'));
+}
+onSubmit($('project'), async data => { await api('PATCH', here, data); location.reload(); });
+onSubmit($('limits'), async data => { await api('PATCH', here, { monthly_limit_usd: Number(data.monthly_limit_usd) }); await load(); say('Saved.'); });
+onSubmit($('invite'), async data => {
+  const made = await api('POST', `${here}/invites`, data);
+  $('invite').reset();
+  await load();
+  showOnce($('link'), 'Send this link to one person. You see it only now.', made.link);
+});
+onSubmit($('key'), async data => {
+  const { key } = await api('POST', `${here}/keys`, data);
+  $('key').reset();
+  await load();
+  showOnce($('secret'), 'Keep the key in a safe place. You see it only now. The second line adds the MCP server to Claude Code.', key,
+    `claude mcp add --transport http feedback-themes ${location.origin}/mcp --header "Authorization: Bearer ${key}"`);
+});
+run(null, load);
+</script>

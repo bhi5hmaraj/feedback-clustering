@@ -51,7 +51,9 @@ CREATE TABLE notes (
 -- Runs. The table is also the queue: a worker holds a run until `lease_until`.
 CREATE TABLE runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), project_id uuid NOT NULL REFERENCES projects ON DELETE CASCADE, name text NOT NULL,
-  config jsonb NOT NULL, item_ids bigint[] NOT NULL, idempotency_key text, inputs_hash text,
+  config jsonb NOT NULL, item_ids bigint[] NOT NULL,
+  entry_ids bigint[], -- only in an imported run: the ids of its texts in the old file, in the order of `item_ids`
+  idempotency_key text, inputs_hash text,
   status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','failed','cancelled')),
   worker uuid, lease_until timestamptz, attempts int NOT NULL DEFAULT 0,
   steps jsonb NOT NULL DEFAULT '[]', examples jsonb NOT NULL DEFAULT '[]', error text, seconds real,

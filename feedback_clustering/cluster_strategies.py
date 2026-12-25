@@ -79,14 +79,26 @@ class ClusterStrategy(Protocol):
 
 
 async def gather_capped[I, R](items: list[I], fn: Callable[[I], Awaitable[R]], concurrency: int) -> list[R]:
-    """Run `fn` over items concurrently, capped at `concurrency`, order preserved."""
+    """Run `fn` over items concurrently, capped at `concurrency`, order preserved.
+
+    After an error no new item starts. The ones that work finish first, because their calls are paid.
+    """
     sem = asyncio.Semaphore(concurrency)
+    errors: list[Exception] = []
 
-    async def capped(item: I) -> R:
+    async def capped(item: I) -> R | None:
         async with sem:
-            return await fn(item)
+            if not errors:
+                try:
+                    return await fn(item)
+                except Exception as e:  # noqa: BLE001 (raised below)
+                    errors.append(e)
+        return None
 
-    return list(await asyncio.gather(*(capped(item) for item in items)))
+    out = await asyncio.gather(*(capped(item) for item in items))
+    if errors:
+        raise errors[0]
+    return out  # type: ignore[return-value]
 
 
 @dataclass
@@ -130,7 +142,9 @@ class ClusterFusion:
 
     async def induce(self, texts: list[str], embeddings: np.ndarray) -> list[Theme]:
         size = self.sample_size or induction_sample_size(len(texts), self.k)
-        sample = [texts[i] for i in sample_exemplars(embeddings, size, seed=self.seed)]
+        # In a thread, as k-means can take seconds and the event loop may serve others.
+        picks = await asyncio.to_thread(sample_exemplars, embeddings, size, seed=self.seed)
+        sample = [texts[i] for i in picks]
         return parse_themes(
             await self.llm(induce_prompt(sample, self.k, domain=self.domain, steer=self.steer), ThemesSchema), self.k
         )
@@ -193,7 +207,9 @@ class ClioClusterer:
         await _emit(on_stage, Stage.EMBEDDING)
         embeddings = np.asarray(await gather_capped(texts, self.embed, self.concurrency), dtype=np.float64)
         await _emit(on_stage, Stage.INDUCING)
-        centroids, labels = kmeans2(embeddings, min(self.k, len(texts)), minit="++", seed=self.seed)
+        centroids, labels = await asyncio.to_thread(
+            kmeans2, embeddings, min(self.k, len(texts)), minit="++", seed=self.seed
+        )
         theme_by_cluster = await self._name_clusters(texts, embeddings, centroids, labels)
         await _emit(on_stage, Stage.ASSIGNING)
         assignments = assign_by_centroid(embeddings, centroids, theme_by_cluster)

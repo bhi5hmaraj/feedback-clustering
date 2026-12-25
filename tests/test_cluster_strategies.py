@@ -10,6 +10,7 @@ from feedback_clustering.cluster_strategies import (
     ClusterFusion,
     Stage,
     build_hierarchy,
+    gather_capped,
 )
 
 
@@ -199,3 +200,21 @@ def test_build_hierarchy_groups_themes_into_named_parents():
     assert labels and labels <= {"Exporting", "Theming"}
     # every base theme is a child of exactly one parent
     assert sorted(c for p in parents for c in p.children) == sorted(t.label for t in themes)
+
+
+def test_after_an_error_no_new_item_starts_and_the_started_ones_finish():
+    started, ended = [], []
+
+    async def work(i):
+        started.append(i)
+        await asyncio.sleep(0.001 * (i + 1))
+        if i == 0:
+            raise RuntimeError("first")
+        ended.append(i)
+
+    async def run():
+        await gather_capped(list(range(6)), work, 2)
+
+    with pytest.raises(RuntimeError, match="first"):
+        asyncio.run(run())
+    assert (started, ended) == ([0, 1], [1])
