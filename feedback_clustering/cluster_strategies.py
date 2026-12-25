@@ -15,7 +15,6 @@ from enum import StrEnum
 from typing import Protocol
 
 import numpy as np
-from pydantic import BaseModel
 from scipy.cluster.vq import kmeans2
 
 from feedback_clustering.cluster_core import (
@@ -37,10 +36,10 @@ from feedback_clustering.cluster_core import (
     parse_themes,
     sample_exemplars,
 )
+from feedback_clustering.llm import LlmFn
 
-# The two injected ports every strategy runs over.
+# The injected embedding port; the LLM port is `LlmFn`.
 EmbedFn = Callable[[str], Awaitable[list[float]]]  # text -> embedding vector
-LlmFn = Callable[[str, type[BaseModel] | None], Awaitable[str]]  # (prompt, schema) -> raw text
 
 # Cap on concurrent LLM/embed calls — one call per item would otherwise flood the
 # provider. Tune to the provider's rate limit.
