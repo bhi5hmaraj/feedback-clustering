@@ -9,6 +9,9 @@ import time
 import urllib.request
 
 import pytest
+from feedback_clustering.cluster_core import Assignment, Theme
+from feedback_clustering.cluster_pipeline import ClusterConfig, ClusterItem, shape_result
+from feedback_clustering.store import RunStore
 
 
 @pytest.fixture
@@ -54,6 +57,16 @@ def test_without_a_database_it_says_what_is_missing():
         [sys.executable, "-m", "clustering_service", "migrate"], env=env, capture_output=True, text=True, check=False
     )
     assert got.returncode == 2 and "DATABASE_URL" in got.stderr
+
+
+async def test_the_old_runs_come_in_once(db, tmp_path):
+    items = [ClusterItem(0, "good coffee")]
+    result = shape_result(ClusterConfig(), "hash", items, [Theme("Coffee", "")], [Assignment("Coffee", fit=1)])
+    RunStore(tmp_path).save(ClusterConfig(), items, result, "Old run")
+    command = [sys.executable, "-m", "clustering_service", "import-runs", str(tmp_path), "--project", "Old"]
+    for _ in range(2):
+        subprocess.run(command, check=True, capture_output=True)
+        assert [tuple(r) for r in await db.fetch("SELECT name, status FROM runs")] == [("Old run", "done")]
 
 
 @pytest.mark.skipif(not os.environ.get("RUN_BROWSER_TESTS"), reason="needs node with Playwright: RUN_BROWSER_TESTS=1")
