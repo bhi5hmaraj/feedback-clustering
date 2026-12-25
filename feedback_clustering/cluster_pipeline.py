@@ -63,7 +63,7 @@ class ClusterResult:
         return {"themes": self.themes, "assignments": self.assignments, "parents": self.parents}
 
     @classmethod
-    def from_results(cls, inputs_hash: str, summary: dict, results: dict) -> "ClusterResult":
+    def from_results(cls, inputs_hash: str, summary: dict, results: dict) -> ClusterResult:
         return cls(
             inputs_hash,
             summary,
@@ -98,6 +98,11 @@ def inputs_hash(config: ClusterConfig, item_ids: list[int]) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def with_provider_model(config: ClusterConfig, llm: LlmFn) -> ClusterConfig:
+    """The cache key must name the model that answers, and a provider knows its model."""
+    return replace(config, model=llm.model) if isinstance(llm, LlmProvider) else config
+
+
 async def run_clustering(
     config: ClusterConfig,
     *,
@@ -108,8 +113,7 @@ async def run_clustering(
     cache_lookup: CacheLookupFn | None = None,
     on_stage: StageFn | None = None,
 ) -> ClusterResult:
-    if isinstance(llm, LlmProvider):  # the cache key must name the model that answers
-        config = replace(config, model=llm.model)
+    config = with_provider_model(config, llm)
 
     async def stage(s: Stage) -> None:
         if on_stage is not None:

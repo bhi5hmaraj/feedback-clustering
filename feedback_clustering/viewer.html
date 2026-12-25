@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback themes</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e9ebf0);--soft:light-dark(#5a6170,#a0a8b8);--line:light-dark(#dcdfe6,#2a303b);--fill:light-dark(#f3f5f8,#181d26);--blue:light-dark(#0b4f8a,#7db8ea);--bar:light-dark(#bcd5ea,#264a6b);--red:light-dark(#c1121f,#ff8a8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
+main,header{max-width:1240px;margin:auto;padding:16px}
+header{padding-bottom:0}
+h1{font-size:28px;line-height:1.15;margin:0 0 4px}
+h2{font-size:20px;line-height:1.25;margin:0 0 4px}
+p{margin:0}
+.soft{color:var(--soft);font-size:14px}
+.error{color:var(--red)}
+select,input,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:8px 10px;max-width:100%}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#runs{width:100%;max-width:640px;margin:12px 0;font-weight:600}
+details{border-block:1px solid var(--line);margin-top:12px}
+summary{cursor:pointer;padding:10px 0;color:var(--blue)}
+#what ol{margin:0 0 12px;padding-left:22px}
+#what li{margin-bottom:8px}
+#what details,.item details{border:0;margin:0}
+.item summary{padding:6px 0;font-size:14px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--fill);padding:12px;border-radius:6px;font-size:13px;max-height:420px;overflow-y:auto;margin:4px 0 8px}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;align-items:start}
+#themes{display:grid;gap:2px}
+.theme{position:relative;display:flex;justify-content:space-between;gap:12px;text-align:left;border:0;border-radius:6px;background:var(--fill);overflow:hidden;width:100%}
+.theme i{position:absolute;inset:0 auto 0 0;background:var(--bar)}
+.theme span{position:relative}
+.theme[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:-2px;font-weight:600}
+#filters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#search{flex:1 1 220px}
+#filters select{flex:0 1 180px}
+.item{border-top:1px solid var(--line);padding:14px 0 6px;overflow-wrap:anywhere}
+.item .soft{margin-top:4px}
+.item details p{margin-bottom:8px;max-width:75ch}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Feedback themes</h1>
+  <label class="soft" for="runs">Run</label><br>
+  <select id="runs"></select>
+  <p id="status" role="status"></p>
+  <details id="what"><summary>What happened in this run</summary><ol id="steps"></ol><details><summary>All settings</summary><pre id="settings"></pre></details></details>
+</header>
+<main hidden>
+  <nav id="themes" aria-label="Themes"></nav>
+  <section>
+    <h2 id="title" tabindex="-1"></h2>
+    <p id="about"></p>
+    <div id="filters"></div>
+    <p id="shown" class="soft"></p>
+    <div id="items"></div>
+    <button id="more">Show more</button>
+  </section>
+</main>
+<script id="data" type="application/json">null</script>
+<script>
+{
+const PAGE = 50;
+const $ = id => document.getElementById(id);
+// Every text on this page comes from strangers, so it only ever goes in as text, never as HTML.
+const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+const saved = JSON.parse($('data').textContent);  // set in an exported file; null on a server
+const ask = async path => { const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.json(); };
+const api = saved ? { runs: async () => saved, get: async id => saved.find(r => r.id === id) }
+                  : { runs: () => ask('api/runs'), get: id => ask('api/runs/' + id) };
+
+const STEPS = {
+  fetching: () => 'Read the raw texts.',
+  embedding: () => 'Turned each text into numbers, so that texts with a similar meaning sit close together.',
+  inducing: r => r.config.strategy === 'kmeans_name' ? 'Grouped the texts by those numbers, then asked the LLM to name each group.' : `Showed the LLM a varied sample of the texts and asked it for up to ${r.config.k} themes.`,
+  assigning: r => r.config.strategy === 'kmeans_name' ? 'Put each text in its nearest group.' : 'Asked the LLM, one text at a time, which theme it belongs to. OTHER means that none fits.',
+  reclustering_other: () => 'Looked for more themes inside OTHER.',
+  persisting: () => 'Saved the result.',
+};
+let run, theme, items, limit, timer, filters = {};
+
+function stepLine(s, i) {
+  const next = run.steps[i + 1], end = next ? next.at_seconds : run.seconds;
+  const facts = [];
+  if (s.stage === 'fetching' && run.items.length) facts.push(`${run.items.length} texts`);
+  if (s.llm_calls) facts.push(`${s.llm_calls} LLM ${s.llm_calls === 1 ? 'call' : 'calls'}`);
+  if (end != null) facts.push(`${(end - s.at_seconds).toFixed(1)} s`);
+  else if (run.status === 'running') facts.push('working now');
+  const li = el('li', {}, (STEPS[s.stage] || (() => s.stage))(run) + ' ', el('span', { className: 'soft', textContent: facts.join(' · ') }));
+  run.examples.filter(e => e.stage === s.stage).forEach(e => li.append(el('details', {},
+    el('summary', { textContent: e.schema === 'AssignmentSchema' ? 'One example: the prompt and the reply' : 'The prompt and the reply' }),
+    el('pre', { textContent: e.prompt }), el('pre', { textContent: e.reply }))));
+  return li;
+}
+
+function showWhat() {
+  const c = run.config, open = [...$('steps').querySelectorAll('details')].map(d => d.open);
+  const lines = run.steps.length ? run.steps.map(stepLine)
+    : [...['fetching', 'embedding', 'inducing', 'assigning'].map(s => el('li', { textContent: STEPS[s](run) })), el('li', { className: 'soft', textContent: 'This run was saved after it ended, so it has no times and no prompts.' })];
+  $('settings').textContent = JSON.stringify(c, null, 2);
+  $('steps').replaceChildren(...lines);
+  $('steps').querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
+  const seconds = (Date.now() - Date.parse(run.updated)) / 1000, last = run.steps.at(-1);
+  $('status').className = run.status === 'failed' ? 'error' : 'soft';
+  $('status').textContent = run.status === 'done' ? `${run.summary.n_items} texts in ${run.summary.n_themes} themes · ${c.strategy === 'kmeans_name' ? 'Clio (k-means, then names)' : 'ClusterFusion (themes, then labels)'} · ${c.model} · ${new Date(run.started).toLocaleString()}`
+    : run.status === 'failed' ? `This run failed. ${run.error}`
+    : seconds > 300 ? 'This run has been silent for more than 5 minutes. It probably stopped.'
+    : `Working: ${last ? last.stage.replaceAll('_', ' ') : 'starting'}${last && last.stage === 'assigning' && last.llm_calls ? `, ${last.llm_calls} of ${run.items.length} texts` : ''}`;
+}
+
+function themeButton(label, count, name = label) {
+  const b = el('button', { className: 'theme', type: 'button', onclick: () => { theme = label; limit = PAGE; showThemes(); showItems(); $('title').focus({ preventScroll: innerWidth > 800 }); } },
+    el('i'), el('span', { textContent: name }), el('span', { textContent: count }));
+  b.firstChild.style.width = (label === null ? 0 : 100 * count / Math.max(...run.results.themes.map(t => t.count))) + '%';
+  b.setAttribute('aria-pressed', theme === label);
+  return b;
+}
+function showThemes() {
+  const list = run.results ? run.results.themes : [];
+  $('themes').replaceChildren(themeButton(null, run.items.length, 'All raw texts'), ...list.map(t => themeButton(t.label, t.count)));
+}
+
+function buildFilters() {
+  filters = {};
+  const search = el('input', { id: 'search', type: 'search', placeholder: 'Search the texts', oninput: () => { limit = PAGE; showItems(); } });
+  search.setAttribute('aria-label', 'Search the texts');
+  const keys = [...new Set(run.items.flatMap(i => Object.keys(i.metadata)))];
+  const selects = keys.flatMap(key => {
+    const values = [...new Set(run.items.map(i => i.metadata[key]).filter(Boolean))].sort();
+    if (values.length < 2 || values.length > 40 || values.some(v => v.length > 40)) return [];
+    const s = el('select', { onchange: () => { filters[key] = s.value; limit = PAGE; showItems(); } }, el('option', { value: '', textContent: `Any ${key.replaceAll('_', ' ')}` }), ...values.map(v => el('option', { value: v, textContent: v })));
+    s.setAttribute('aria-label', key);
+    return [s];
+  });
+  $('filters').replaceChildren(search, ...selects);
+}
+
+function showItems() {
+  const words = $('search').value.trim().toLowerCase();
+  const t = run.results && run.results.themes.find(t => t.label === theme);
+  $('title').textContent = theme === null ? 'All raw texts' : theme;
+  $('about').textContent = theme === 'OTHER' ? 'Texts that fit none of the themes.' : t ? t.description : '';
+  const found = items.filter(i => (theme === null || (i.assignment && i.assignment.theme === theme))
+    && Object.entries(filters).every(([k, v]) => !v || i.metadata[k] === v)
+    && (!words || (i.text + ' ' + Object.values(i.metadata).join(' ')).toLowerCase().includes(words)));
+  $('shown').textContent = `${found.length} ${found.length === 1 ? 'text' : 'texts'}`;
+  $('items').replaceChildren(...found.slice(0, limit).map(i => {
+    const a = i.assignment, entries = Object.entries(i.metadata).filter(([, v]) => v);
+    const facts = entries.filter(([, v]) => v.length <= 40).map(([, v]) => v), long = entries.filter(([, v]) => v.length > 40);
+    if (a && theme === null) facts.unshift(a.theme);
+    if (a) facts.push(`fit ${Math.round(100 * a.fit)}%`);
+    const raw = { id: i.id, text: i.text, metadata: i.metadata, ...(a && { theme: a.theme, fit: a.fit, scores: a.dist }) };
+    return el('article', { className: 'item' }, el('p', { textContent: i.text }), el('p', { className: 'soft', textContent: facts.join(' · ') }),
+      el('details', {}, el('summary', { textContent: 'Raw record' }), ...long.map(([k, v]) => el('p', {}, el('b', { textContent: k.replaceAll('_', ' ') + ': ' }), v)), el('pre', { textContent: JSON.stringify(raw, null, 2) })));
+  }));
+  $('more').hidden = found.length <= limit;
+}
+
+const runLabel = r => r.name + (r.status === 'done' ? ` (${r.summary.n_items} texts)` : ` (${r.status})`);
+
+async function open(id, again) {
+  clearTimeout(timer);
+  try {
+    const got = await api.get(id);
+    if (id !== $('runs').value) return;  // another run was picked while this one loaded
+    const fresh = !again || !run || run.items.length !== got.items.length || run.status !== got.status;
+    run = got;
+    $('runs').selectedOptions[0].textContent = runLabel(run);
+    showWhat();
+    if (fresh) {
+      const by = new Map((run.results ? run.results.assignments : []).map(a => [a.item_id, a]));
+      items = run.items.map(i => ({ ...i, assignment: by.get(i.id) }));
+      theme = null; limit = PAGE;
+      document.querySelector('main').hidden = !items.length;
+      buildFilters(); showThemes(); showItems();
+    }
+    if (run.status === 'running') timer = setTimeout(() => open(id, true), 2000);
+  } catch (e) { $('status').className = 'error'; $('status').textContent = `Could not read this run. ${e.message}`; }
+}
+
+async function start() {
+  try {
+    const runs = await api.runs();
+    $('runs').replaceChildren(...runs.map(r => el('option', { value: r.id, textContent: runLabel(r) })));
+    if (runs.length) open(runs[0].id); else $('status').textContent = 'No runs yet. Make one with: python -m feedback_clustering run <file>';
+  } catch (e) { $('status').className = 'error'; $('status').textContent = `Could not read the runs. ${e.message}`; }
+}
+$('runs').onchange = () => { document.querySelector('main').hidden = true; open($('runs').value); };
+$('more').onclick = () => { limit += PAGE; showItems(); };
+start();
+}
+</script>
+</body>
+</html>
